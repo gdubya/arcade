@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Arcade — garethwestern.com</title>
+  <meta name="description" content="A small collection of browser games and interactive experiments by Gareth Western." />
+  <style>
+    :root {
+      --bg: #0f1419;
+      --bg-elevated: #161d24;
+      --surface: #1a232c;
+      --surface-hover: #202b36;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --text: #eef2f6;
+      --text-muted: #98a6b5;
+      --text-subtle: #6f7e8e;
+      --accent: #4ade80;
+      --accent-warm: #fbbf24;
+      --radius-lg: 18px;
+      --radius-sm: 999px;
+      --shadow-card: 0 14px 36px rgba(0, 0, 0, 0.32);
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      color-scheme: dark;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(circle at 20% -10%, rgba(74, 222, 128, 0.10), transparent 42%),
+        radial-gradient(circle at 85% 0%, rgba(251, 191, 36, 0.08), transparent 36%),
+        radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    .site-header {
+      padding: 24px 0 8px;
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.025);
+      transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+    }
+
+    .back-link:hover,
+    .back-link:focus-visible {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: rgba(255, 255, 255, 0.06);
+      outline: none;
+    }
+
+    .site-tag {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-subtle);
+      letter-spacing: 0.02em;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 40px 0 36px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      margin-bottom: 14px;
+    }
+
+    .eyebrow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+    }
+
+    .hero h1 {
+      margin: 0 0 12px;
+      font-size: clamp(2.1rem, 4.8vw, 3.1rem);
+      font-weight: 750;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 58ch;
+      font-size: 1.05rem;
+      color: var(--text-muted);
+    }
+
+    /* Games Grid */
+    main {
+      flex: 1;
+      padding-bottom: 64px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-header h2 {
+      margin: 0;
+      font-size: 0.85rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .section-count {
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-subtle);
+    }
+
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 22px;
+    }
+
+    .game-card {
+      display: flex;
+      flex-direction: column;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .game-card:hover,
+    .game-card:focus-visible {
+      transform: translateY(-4px);
+      border-color: rgba(74, 222, 128, 0.45);
+      background: var(--surface-hover);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(74, 222, 128, 0.18);
+      outline: none;
+    }
+
+    .card-art {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      overflow: hidden;
+      background: #102019;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .card-art svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.35s ease;
+    }
+
+    .game-card:hover .card-art svg,
+    .game-card:focus-visible .card-art svg {
+      transform: scale(1.03);
+    }
+
+    .card-body {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      padding: 20px 22px 22px;
+    }
+
+    .card-title {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+    }
+
+    .card-description {
+      margin: 0 0 18px;
+      font-size: 0.94rem;
+      color: var(--text-muted);
+      flex: 1;
+    }
+
+    .card-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .tag {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+    }
+
+    .play-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+
+    .play-cta span {
+      transition: transform 0.18s ease;
+    }
+
+    .game-card:hover .play-cta span,
+    .game-card:focus-visible .play-cta span {
+      transform: translateX(3px);
+    }
+
+    /* Footer */
+    .site-footer {
+      border-top: 1px solid var(--border);
+      padding: 24px 0 32px;
+      font-size: 0.86rem;
+      color: var(--text-subtle);
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+    }
+
+    .footer-links a {
+      text-decoration: none;
+      color: var(--text-muted);
+      transition: color 0.15s ease;
+    }
+
+    .footer-links a:hover,
+    .footer-links a:focus-visible {
+      color: var(--text);
+      outline: none;
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        padding: 0 18px;
+      }
+
+      .hero {
+        padding: 28px 0 28px;
+      }
+
+      .games-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .site-tag {
+        display: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="back-link" href="https://garethwestern.com/">
+        <span aria-hidden="true">&larr;</span>
+        <span>garethwestern.com</span>
+      </a>
+      <span class="site-tag">/arcade</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="eyebrow">
+        <span class="eyebrow-dot" aria-hidden="true"></span>
+        <span>Browser Games &amp; Experiments</span>
+      </div>
+      <h1>Arcade</h1>
+      <p>
+        A small corner of garethwestern.com for playable web games, interactive gifts,
+        and weekend experiments. Pick a game below to jump right in.
+      </p>
+    </section>
+
+    <section aria-labelledby="games-heading">
+      <div class="section-header">
+        <h2 id="games-heading">Games</h2>
+        <span class="section-count">1 playable</span>
+      </div>
+
+      <div class="games-grid">
+        <a class="game-card" href="./t3d/">
+          <div class="card-art" aria-hidden="true">
+            <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
+              <defs>
+                <linearGradient id="t3d-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#0d1b2a" />
+                  <stop offset="55%" stop-color="#1e382b" />
+                  <stop offset="100%" stop-color="#2d5438" />
+                </linearGradient>
+                <linearGradient id="t3d-beam" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#fff3b0" stop-opacity="0.7" />
+                  <stop offset="100%" stop-color="#ffd166" stop-opacity="0" />
+                </linearGradient>
+                <radialGradient id="t3d-glow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#ffe066" stop-opacity="0.95" />
+                  <stop offset="100%" stop-color="#ffe066" stop-opacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="640" height="360" fill="url(#t3d-sky)" />
+              <!-- Stars -->
+              <circle cx="92" cy="54" r="2" fill="#f7e3af" opacity="0.8" />
+              <circle cx="158" cy="36" r="1.4" fill="#fff8e7" opacity="0.7" />
+              <circle cx="242" cy="70" r="1.8" fill="#f7e3af" opacity="0.75" />
+              <circle cx="388" cy="44" r="1.6" fill="#fff8e7" opacity="0.8" />
+              <circle cx="496" cy="68" r="2.1" fill="#f7e3af" opacity="0.85" />
+              <circle cx="566" cy="38" r="1.4" fill="#fff8e7" opacity="0.65" />
+              <!-- Sunbeam -->
+              <polygon points="320,0 185,250 455,250" fill="url(#t3d-beam)" opacity="0.45" />
+              <!-- Floating island base -->
+              <ellipse cx="320" cy="242" rx="190" ry="38" fill="#4b7f52" />
+              <path d="M136 244 L210 318 L280 296 L326 334 L388 292 L438 310 L504 244 Z" fill="#5c4632" />
+              <path d="M168 248 L224 300 L282 284 L326 314 L382 278 L428 292 L472 248 Z" fill="#6e5842" opacity="0.6" />
+              <ellipse cx="320" cy="236" rx="186" ry="32" fill="#6ba368" />
+              <!-- Dimension rings (1D / 2D / 3D motif) -->
+              <line x1="170" y1="236" x2="470" y2="236" stroke="#f7e3af" stroke-opacity="0.32" stroke-width="2" stroke-dasharray="6 6" />
+              <ellipse cx="320" cy="186" rx="126" ry="26" fill="none" stroke="#a8f0ff" stroke-opacity="0.35" stroke-width="2" />
+              <!-- Ted & Robin silhouettes / tokens -->
+              <circle cx="268" cy="222" r="24" fill="#4ade80" fill-opacity="0.22" />
+              <circle cx="268" cy="222" r="11" fill="#2b6a4b" stroke="#4ade80" stroke-width="3" />
+              <circle cx="372" cy="222" r="24" fill="#fbbf24" fill-opacity="0.22" />
+              <circle cx="372" cy="222" r="11" fill="#d97706" stroke="#fbbf24" stroke-width="3" />
+              <!-- Prism crystal -->
+              <polygon points="320,118 346,164 320,192 294,164" fill="#a8f0ff" fill-opacity="0.88" stroke="#ffffff" stroke-width="2" />
+              <polygon points="320,118 346,164 320,164" fill="#dff8fc" fill-opacity="0.7" />
+              <!-- Fireflies -->
+              <circle cx="218" cy="148" r="12" fill="url(#t3d-glow)" />
+              <circle cx="424" cy="136" r="14" fill="url(#t3d-glow)" />
+              <circle cx="448" cy="204" r="10" fill="url(#t3d-glow)" />
+              <circle cx="192" cy="202" r="9" fill="url(#t3d-glow)" />
+              <!-- Pill label -->
+              <rect x="20" y="18" width="96" height="28" rx="14" fill="#0c1914" fill-opacity="0.78" stroke="#e9b44c" stroke-opacity="0.45" />
+              <text x="68" y="36" text-anchor="middle" fill="#f2d48f" font-family="ui-monospace, monospace" font-size="12" font-weight="600">1D · 2D · 3D</text>
+            </svg>
+          </div>
+          <div class="card-body">
+            <h3 class="card-title">Ted &amp; Robin’s Dimensional Adventure</h3>
+            <p class="card-description">
+              A botanical puzzle quest built for Ted’s 9th birthday. Journey across 1D (The Line),
+              2D (The Plane), and 3D (The Floating Island) in solo or 2-player co-op.
+            </p>
+            <div class="card-meta">
+              <div class="tags">
+                <span class="tag">Puzzle</span>
+                <span class="tag">1P / 2P Co-Op</span>
+                <span class="tag">Three.js</span>
+              </div>
+              <span class="play-cta">Play <span aria-hidden="true">&rarr;</span></span>
+            </div>
+          </div>
+        </a>
+
+        <!--
+          Add more game cards here by copying the <a class="game-card" ...> block above.
+        -->
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>&copy; Gareth Western</span>
+      <div class="footer-links">
+        <a href="https://garethwestern.com/">Homepage</a>
+        <a href="https://github.com/gdubya/arcade">Source on GitHub</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
