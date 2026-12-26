@@ -5,17 +5,51 @@
   const SFX = {
     ctx: null,
     muted: false,
+    unlocked: false,
     musicTimer: null,
     musicStep: 0,
     musicMode: "meadow",
 
     init() {
-      if (!this.ctx && AudioCtx) {
-        this.ctx = new AudioCtx();
+      if (this.muted || !AudioCtx) return;
+      try {
+        if (navigator.audioSession && navigator.audioSession.type !== "playback") {
+          navigator.audioSession.type = "playback";
+        }
+      } catch (_) {}
+
+      if (!this.ctx) {
+        try {
+          this.ctx = new AudioCtx();
+        } catch (_) {
+          return;
+        }
       }
-      if (this.ctx && this.ctx.state === "suspended") {
-        this.ctx.resume().catch(() => {});
+
+      if (this.ctx.state === "suspended" || this.ctx.state === "interrupted") {
+        this.playSilentUnlock();
+        this.ctx.resume().then(() => {
+          if (this.ctx && this.ctx.state === "running") {
+            this.unlocked = true;
+          }
+        }).catch(() => {});
+      } else if (!this.unlocked && this.ctx.state === "running") {
+        this.playSilentUnlock();
       }
+    },
+
+    playSilentUnlock() {
+      if (!this.ctx || this.unlocked) return;
+      try {
+        const buffer = this.ctx.createBuffer(1, 1, 22050);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(this.ctx.destination);
+        src.start(0);
+        if (this.ctx.state === "running") {
+          this.unlocked = true;
+        }
+      } catch (_) {}
     },
 
     toggleMute() {
@@ -246,10 +280,10 @@
         const leadNote = p.lead[i];
         const bassNote = p.bass[i];
         if (leadNote > 0) {
-          this.tone(leadNote, 0.14, "triangle", 0.028);
+          this.tone(leadNote, 0.14, "triangle", 0.055);
         }
         if (bassNote > 0) {
-          this.tone(bassNote, 0.16, "square", 0.018);
+          this.tone(bassNote, 0.16, "square", 0.032);
         }
         this.musicStep++;
       }, stepMs);
@@ -262,6 +296,22 @@
       }
     },
   };
+
+  // Unlock/resume Web Audio on any valid user gesture (needed for iOS Safari & mobile browsers)
+  const unlockAudio = () => {
+    if (!SFX.muted && (!SFX.ctx || SFX.ctx.state !== "running" || !SFX.unlocked)) {
+      SFX.init();
+    }
+  };
+  ["touchstart", "touchend", "pointerdown", "click", "keydown"].forEach((evt) => {
+    window.addEventListener(evt, unlockAudio, { capture: true, passive: true });
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !SFX.muted && SFX.ctx && SFX.ctx.state !== "running") {
+      SFX.ctx.resume().catch(() => {});
+    }
+  });
 
   window.ADA_SFX = SFX;
 })();
