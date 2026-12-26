@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Ted &amp; Robin’s Dimensional Adventure — Happy 9th Birthday, Ted!</title>
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Continuous 3D Canvas -->
+  <div id="canvas-container" aria-label="Ted and Robin's Dimensional Adventure"></div>
+
+  <!-- 1D Horizontal Strip Mask (expands smoothly during 1D -> 2D transition) -->
+  <div id="mask-1d" class="mask-1d">
+    <div class="mask-bar mask-top">
+      <div class="mask-ornament">✦ Dimension I · The Line ✦</div>
+    </div>
+    <div class="mask-window"></div>
+    <div class="mask-bar mask-bottom">
+      <div class="mask-caption" id="mask-caption">Move left &amp; right along the sunlit forest line</div>
+    </div>
+  </div>
+
+  <!-- Floating World-Space Overlays (Interaction prompts & Hint speech bubbles) -->
+  <div id="world-ui-layer" class="world-ui-layer">
+    <div id="prompt-ted" class="world-prompt hidden"></div>
+    <div id="prompt-robin" class="world-prompt hidden"></div>
+    <div id="thought-bubble" class="thought-bubble hidden"></div>
+    <div id="hint-bubble" class="hint-bubble hidden">
+      <div class="hint-speaker" id="hint-speaker">Robin</div>
+      <div class="hint-text" id="hint-text"></div>
+    </div>
+  </div>
+
+  <!-- Top Storybook HUD -->
+  <header id="hud-top" class="hud-top hidden">
+    <div class="hud-left">
+      <div class="dimension-badge" id="dimension-badge">
+        <span class="dim-pill" id="dim-pill">1D</span>
+        <span class="dim-title" id="dim-title">The Line</span>
+      </div>
+
+      <div id="firefly-counter" class="firefly-counter hidden" title="Awakened Fireflies">
+        <span class="firefly-dot"></span>
+        <span id="firefly-text">Fireflies: 0 / 9</span>
+      </div>
+    </div>
+
+    <div class="hud-right">
+      <button id="btn-mode-toggle" class="hud-btn" type="button" title="Toggle 1-Player or 2-Player Co-Op">
+        1P · Solo
+      </button>
+      <button id="btn-partner-follow" class="hud-btn" type="button" title="Toggle Follow or Stay for inactive brother (F)">
+        [F] Stay
+      </button>
+      <button id="btn-level-select" class="hud-btn" type="button" title="Choose an unlocked dimension">
+        Levels ▾
+      </button>
+      <button id="btn-reset" class="hud-btn" type="button" title="Reset current level">
+        ↺ Reset Level
+      </button>
+      <button id="btn-mute" class="hud-btn icon-btn" type="button" aria-label="Mute or Unmute Audio" title="Mute / Unmute">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- Level Select Popover Menu -->
+  <div id="level-menu" class="level-menu hidden" role="dialog" aria-label="Level Select">
+    <div class="level-menu-title">Dimensional Chapters</div>
+    <button class="level-option" data-level="1" id="lvl-opt-1" type="button">
+      <span class="lvl-tag">1D</span>
+      <span class="lvl-name">The Line</span>
+      <span class="lvl-state" id="lvl-state-1">Unlocked</span>
+    </button>
+    <button class="level-option" data-level="2" id="lvl-opt-2" type="button" disabled>
+      <span class="lvl-tag">2D</span>
+      <span class="lvl-name">The Plane</span>
+      <span class="lvl-state" id="lvl-state-2">Locked</span>
+    </button>
+    <button class="level-option" data-level="3" id="lvl-opt-3" type="button" disabled>
+      <span class="lvl-tag">3D</span>
+      <span class="lvl-name">The Volume</span>
+      <span class="lvl-state" id="lvl-state-3">Locked</span>
+    </button>
+  </div>
+
+  <!-- Bottom Controls Helper Bar -->
+  <footer id="hud-bottom" class="hud-bottom hidden">
+    <div id="controls-bar" class="controls-bar"></div>
+  </footer>
+
+  <!-- Toast Notification (Drop-in Co-Op, Dimensional Milestones, Gentle Feedback) -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <!-- Starry Sky Constellation Headline (Finale) -->
+  <div id="finale-headline" class="finale-headline hidden">
+    <div class="finale-sparkle">✦ ✦ ✦</div>
+    <h1>Happy 9th Birthday, Ted!</h1>
+  </div>
+
+  <!-- Floating Button to Re-open Birthday Card when Hidden -->
+  <button id="btn-show-card" class="show-card-pill hidden" type="button">
+    ✉ Open Birthday Card
+  </button>
+
+  <!-- Title Screen Overlay -->
+  <section id="title-screen" class="overlay-screen">
+    <div class="storybook-card title-card">
+      <div class="storybook-eyebrow">✦ A 9th Birthday Botanical Puzzle Quest ✦</div>
+      <h1 class="storybook-title">Ted &amp; Robin’s<br /><span>Dimensional Adventure</span></h1>
+      <p class="storybook-subtitle">
+        Journey together across <strong>1D (The Line)</strong>, <strong>2D (The Plane)</strong>, and
+        <strong>3D (The Floating Island)</strong> through light, nature, and curiosity.
+      </p>
+
+      <div class="character-legend">
+        <div class="char-chip ted-chip">
+          <span class="ring-dot ted-dot"></span>
+          <div>
+            <strong>Ted · The Scientist</strong>
+            <small>Prisms, leaf-mirrors, levers &amp; tall root-ladders</small>
+          </div>
+        </div>
+        <div class="char-chip robin-chip">
+          <span class="ring-dot robin-dot"></span>
+          <div>
+            <strong>Robin · The Explorer</strong>
+            <small>Glowing seeds, hollow logs, lilypads &amp; bouncy mushrooms</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-buttons">
+        <button id="btn-start-1p" class="primary-btn" type="button">
+          <span class="btn-main">1 Player (Control Both)</span>
+          <span class="btn-sub">WASD / Arrows · Tab or C to swap · Instant Arrow-Key 2P drop-in</span>
+        </button>
+        <button id="btn-start-2p" class="secondary-btn" type="button">
+          <span class="btn-main">2 Players (Ted &amp; Robin)</span>
+          <span class="btn-sub">Ted: WASD + E/Space · Robin: Arrows + Enter/Right Shift</span>
+        </button>
+      </div>
+
+      <div id="loading-status" class="loading-status">Preparing forest diorama…</div>
+    </div>
+  </section>
+
+  <!-- Birthday Finale Keepsake Card Overlay -->
+  <section id="birthday-card-overlay" class="overlay-screen birthday-overlay hidden">
+    <div class="storybook-card keepsake-card">
+      <div class="keepsake-crest">✦ 9 Glowing Years of Curiosity ✦</div>
+      <h2 class="keepsake-heading" id="card-heading">Happy 9th Birthday, Ted!</h2>
+      <div class="keepsake-body" id="card-message-body"></div>
+      <div class="keepsake-signature" id="card-signature"></div>
+
+      <div class="keepsake-actions">
+        <button id="btn-hide-card" class="secondary-btn compact-btn" type="button">
+          Hide Card (Enjoy the Stars)
+        </button>
+        <div class="replay-group">
+          <span class="replay-label">Replay Any Level:</span>
+          <button class="pill-btn" data-replay="1" type="button">1D · Line</button>
+          <button class="pill-btn" data-replay="2" type="button">2D · Plane</button>
+          <button class="pill-btn" data-replay="3" type="button">3D · Volume</button>
+        </div>
+        <button id="btn-play-again" class="primary-btn compact-btn" type="button">
+          Play Again from 1D
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Game Logic (Config Constants at Top of game.js) -->
+  <script src="game.js"></script>
+
+  <!-- ESM Three.js Loader with Fallback CDNs -->
+  <script type="module">
+    const statusEl = document.getElementById('loading-status');
+    const cdnCandidates = [
+      'three',
+      'https://unpkg.com/three@0.164.1/build/three.module.js',
+      'https://esm.sh/three@0.164.1'
+    ];
+
+    async function boot() {
+      let THREE_MOD = null;
+      for (const url of cdnCandidates) {
+        try {
+          THREE_MOD = await import(url);
+          if (THREE_MOD && THREE_MOD.Scene) break;
+        } catch (err) {
+          console.warn('Three.js load fallback from:', url, err);
+        }
+      }
+
+      if (!THREE_MOD || !THREE_MOD.Scene) {
+        if (statusEl) {
+          statusEl.textContent = 'Could not load Three.js. Please check your internet connection and refresh.';
+          statusEl.classList.add('error-text');
+        }
+        return;
+      }
+
+      window.THREE = THREE_MOD;
+      if (typeof window.initDimensionalAdventure === 'function') {
+        window.initDimensionalAdventure(THREE_MOD);
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
