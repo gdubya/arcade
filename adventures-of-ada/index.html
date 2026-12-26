@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Adventures of Ada</title>
+  <meta name="description" content="A hyper-fantastical side-scrolling pixel art platformer starring Ada, Sir Reginald Tootsalot, and the Golden Waffle of Gravity." />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="top-bar">
+      <a class="back-btn" href="../" title="Back to Arcade">&larr; Arcade</a>
+      <div class="title-chip">THE ADVENTURES OF ADA</div>
+      <div class="top-actions">
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">SFX: ON</button>
+        <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="480" height="270" aria-label="The Adventures of Ada pixel art game canvas"></canvas>
+
+      <!-- Touch Controls for Mobile / Tablets -->
+      <div class="touch-controls" id="touch-controls" aria-label="Touch Controls">
+        <div class="touch-left">
+          <button type="button" class="touch-btn" data-key="left" aria-label="Move Left">&larr;</button>
+          <button type="button" class="touch-btn" data-key="right" aria-label="Move Right">&rarr;</button>
+        </div>
+        <div class="touch-right">
+          <button type="button" class="touch-btn touch-toot" data-key="dash" aria-label="Unicorn Fart Boost">TOOT!</button>
+          <button type="button" class="touch-btn touch-jump" data-key="jump" aria-label="Jump">JUMP</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls-bar">
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> Move</span>
+      <span><kbd>Space</kbd>/<kbd>W</kbd>/<kbd>&uarr;</kbd> Jump &amp; Double-Toot</span>
+      <span><kbd>Shift</kbd>/<kbd>X</kbd>/<kbd>E</kbd> Rainbow Fart Dash</span>
+      <span><kbd>M</kbd> Mute &middot; <kbd>R</kbd> Restart</span>
+    </footer>
+  </div>
+
+  <script src="./audio.js"></script>
+  <script src="./sprites.js"></script>
+  <script src="./levels.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
