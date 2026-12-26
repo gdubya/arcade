@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Oliver's Skeikampen Ski</title>
+  <meta name="description" content="A SkiFree-inspired alpine descent down Skeikampen starring Oliver — dodge Norwegian pines, hit rainbow jumps, pull air tricks, and try to outrun the inevitable Yeti!" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="game-shell">
+    <header class="top-bar">
+      <a class="back-btn" href="../" title="Back to Arcade">&larr; Arcade</a>
+      <div class="title-chip">OLIVER'S SKEIKAMPEN SKI</div>
+      <div class="top-actions">
+        <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">SFX: ON</button>
+        <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P)">PAUSE</button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="600" aria-label="Oliver's Skeikampen Ski game canvas"></canvas>
+
+      <!-- Touch Controls for Mobile / Tablets -->
+      <div class="touch-controls" id="touch-controls" aria-label="Touch Controls">
+        <div class="touch-left">
+          <button type="button" class="touch-btn" data-key="left" aria-label="Carve Left">&larr;</button>
+          <button type="button" class="touch-btn" data-key="down" aria-label="Ski Straight">&darr;</button>
+          <button type="button" class="touch-btn" data-key="right" aria-label="Carve Right">&rarr;</button>
+        </div>
+        <div class="touch-right">
+          <button type="button" class="touch-btn touch-boost" data-key="boost" aria-label="Fast Tuck Boost">TUCK</button>
+          <button type="button" class="touch-btn touch-jump" data-key="jump" aria-label="Jump and Trick">JUMP</button>
+        </div>
+      </div>
+    </main>
+
+    <footer class="controls-bar">
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> Carve</span>
+      <span><kbd>&darr;</kbd>/<kbd>S</kbd> Straight &middot; <kbd>&uarr;</kbd>/<kbd>W</kbd> Brake</span>
+      <span><kbd>Space</kbd> Hop &amp; Air Tricks</span>
+      <span><kbd>F</kbd>/<kbd>Shift</kbd> Fast Tuck (Outrun Yeti!)</span>
+      <span><kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>
+    </footer>
+  </div>
+
+  <script src="./audio.js"></script>
+  <script src="./sprites.js"></script>
+  <script src="./game.js"></script>
+</body>
+</html>
