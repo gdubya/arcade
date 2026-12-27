@@ -1363,5 +1363,59 @@
     ctx.restore();
   };
 
+  // Procedural Vintage Festive Microphone Icon for Karaoke HUD
+  S.drawMicIcon = function (ctx, x, y, size = 24, active = false, level = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    const s = size / 24;
+    ctx.scale(s, s);
+
+    if (active && level > 0.05) {
+      drawWarmGlow(ctx, 0, -2, 16 + level * 10, 0.3 + level * 0.35, "74, 222, 128");
+    }
+
+    // Capsule head
+    roundRect(ctx, -4.5, -11, 9, 12, 4.5);
+    ctx.fillStyle = active ? (level > 0.12 ? "#4ade80" : "#fde047") : "#94a3b8";
+    ctx.fill();
+    ctx.strokeStyle = "#0f172a";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Grille lines
+    ctx.strokeStyle = "rgba(15, 23, 42, 0.45)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-3, -7);
+    ctx.lineTo(3, -7);
+    ctx.moveTo(-3, -4);
+    ctx.lineTo(3, -4);
+    ctx.stroke();
+
+    // U-cradle & stand
+    ctx.strokeStyle = active ? "#fef08a" : "#cbd5e1";
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(0, -3.5, 7.2, 0.1, Math.PI - 0.1);
+    ctx.moveTo(0, 3.8);
+    ctx.lineTo(0, 9.5);
+    ctx.moveTo(-4.5, 9.5);
+    ctx.lineTo(4.5, 9.5);
+    ctx.stroke();
+
+    if (!active) {
+      // Muted diagonal slash
+      ctx.strokeStyle = "#fb7185";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-8, -9);
+      ctx.lineTo(8, 7);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  };
+
   window.JULE_SPRITES = S;
 })();

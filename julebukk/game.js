@@ -9,6 +9,7 @@
   const titleChipEl = document.getElementById("title-chip");
   const langBtn = document.getElementById("lang-btn");
   const songsBtn = document.getElementById("songs-btn");
+  const micBtn = document.getElementById("mic-btn");
   const fullscreenBtn = document.getElementById("fullscreen-btn");
   const muteBtn = document.getElementById("mute-btn");
   const pauseBtn = document.getElementById("pause-btn");
@@ -47,6 +48,7 @@
     return {
       lang: isNorwegian ? "no" : "en",
       songbook: isNorwegian ? "no" : "mix",
+      singMode: "karaoke",
     };
   }
 
@@ -60,7 +62,10 @@
         const songbook = ["en", "no", "mix"].includes(parsed.songbook)
           ? parsed.songbook
           : fallback.songbook;
-        return { lang, songbook };
+        const singMode = ["karaoke", "voice", "buttons"].includes(parsed.singMode)
+          ? parsed.singMode
+          : fallback.singMode;
+        return { lang, songbook, singMode };
       }
     } catch (_) {}
     return fallback;
@@ -70,7 +75,11 @@
     try {
       localStorage.setItem(
         PREFS_KEY,
-        JSON.stringify({ lang: currentLang, songbook: currentSongbook })
+        JSON.stringify({
+          lang: currentLang,
+          songbook: currentSongbook,
+          singMode: currentSingMode,
+        })
       );
     } catch (_) {}
   }
@@ -78,6 +87,8 @@
   const initialPrefs = loadPrefs();
   let currentLang = initialPrefs.lang;
   let currentSongbook = initialPrefs.songbook;
+  // Singing gameplay modes: "karaoke" (Pitch + Rhythm, default) | "voice" (Voice Beat) | "buttons"
+  let currentSingMode = initialPrefs.singMode;
 
   function T() {
     return (LVL.I18N && LVL.I18N[currentLang]) || LVL.I18N.en;
@@ -192,6 +203,14 @@
     occupantMood: "idle",
     laneFlashes: [0, 0, 0, 0],
     bellHitBoxes: [],
+    carolActionBoxes: [],
+    prevTargetMidi: null,
+    prevSungMidi: null,
+    keyOffsetSemi: 0,
+    keyOffsetWeight: 0,
+    voiceLatchUntil: -99,
+    orbX: 0.5,
+    pitchHint: "",
     earnedStars: 0,
     wonNewGift: false,
     upgradedStars: false,
@@ -225,6 +244,19 @@
     fullscreenBtn.setAttribute("aria-label", active ? t.fullExitAria : t.fullEnterAria);
   }
 
+  function syncMicBtn() {
+    if (!micBtn) return;
+    const t = T();
+    const compact = (window.innerWidth || 960) <= 600;
+    const dict = compact && t.micBtnShort ? t.micBtnShort : t.micBtn;
+    micBtn.textContent = (dict && dict[currentSingMode]) || "MIC: KARAOKE";
+    micBtn.title = t.micBtnTitle || "";
+    const usingMic = currentSingMode !== "buttons";
+    const isLive = usingMic && SFX.mic && SFX.mic.status === "listening";
+    micBtn.classList.toggle("icon-btn-accent", usingMic && !isLive);
+    micBtn.classList.toggle("icon-btn-mic-live", isLive);
+  }
+
   function syncDomLocale() {
     const t = T();
     document.documentElement.lang = currentLang === "no" ? "no" : "en";
@@ -249,6 +281,7 @@
       songsBtn.textContent = t.songsBtn[currentSongbook] || t.songsBtn.mix;
       songsBtn.title = t.songsBtnTitle;
     }
+    syncMicBtn();
     if (muteBtn) {
       muteBtn.textContent = SFX.muted ? t.sfxOff : t.sfxOn;
     }
@@ -306,6 +339,54 @@
     const idx = order.indexOf(currentSongbook);
     const next = order[(idx + 1) % order.length];
     setSongbook(next, announce);
+  }
+
+  function requestMicForSinging(announceFailure = true) {
+    if (currentSingMode === "buttons") return;
+    SFX.enableMic().then((ok) => {
+      syncMicBtn();
+      if (!ok && currentSingMode !== "buttons") {
+        currentSingMode = "buttons";
+        syncMicBtn();
+        if (announceFailure) {
+          showBanner(T().micDeniedTitle, T().micDeniedSub, 3.8);
+        }
+      }
+    });
+    syncMicBtn();
+  }
+
+  function setSingMode(nextMode, announce = false) {
+    const normalized = ["karaoke", "voice", "buttons"].includes(nextMode)
+      ? nextMode
+      : "karaoke";
+    const changed = currentSingMode !== normalized;
+    currentSingMode = normalized;
+    savePrefs();
+
+    if (currentSingMode === "buttons") {
+      SFX.disableMic();
+    } else {
+      requestMicForSinging(true);
+    }
+    syncMicBtn();
+
+    if (announce && (changed || currentSingMode !== "buttons")) {
+      SFX.sleighbell(0, 0.03);
+      if (mode === "explore") {
+        const info = T().singModeSwitched && T().singModeSwitched[currentSingMode];
+        if (info) {
+          showBanner(info.title, info.sub, 2.8);
+        }
+      }
+    }
+  }
+
+  function cycleSingMode(announce = true) {
+    const order = ["karaoke", "voice", "buttons"];
+    const idx = order.indexOf(currentSingMode);
+    const next = order[(idx + 1) % order.length];
+    setSingMode(next, announce);
   }
 
   function resizeCanvas() {
@@ -629,6 +710,9 @@
       pauseBtn.textContent = t.pause;
       showBanner(t.welcomeTitle, t.welcomeSub, 3.8);
       SFX.init();
+      if (currentSingMode !== "buttons") {
+        requestMicForSinging(true);
+      }
       SFX.startMusic("explore");
     }
     syncTouchVisibility();
@@ -670,6 +754,10 @@
       ...n,
       status: "pending",
       hitTimeOffset: 0,
+      bestMicQuality: null,
+      voicedFrames: 0,
+      offKeyFrames: 0,
+      _candidateMidi: 0,
     }));
     carolSession.streak = 0;
     carolSession.maxStreak = 0;
@@ -686,10 +774,22 @@
     carolSession.singMouthTimer = 0;
     carolSession.occupantMood = "idle";
     carolSession.laneFlashes = [0, 0, 0, 0];
+    carolSession.carolActionBoxes = [];
+    carolSession.prevTargetMidi = null;
+    carolSession.prevSungMidi = null;
+    carolSession.keyOffsetSemi = 0;
+    carolSession.keyOffsetWeight = 0;
+    carolSession.voiceLatchUntil = -99;
+    carolSession.orbX = 0.5;
+    carolSession.pitchHint = "";
     carolSession.earnedStars = 0;
     carolSession.wonNewGift = false;
     carolSession.upgradedStars = false;
     carolSession.totalPrizePoints = 0;
+
+    if (currentSingMode !== "buttons" && SFX.mic.status !== "listening") {
+      requestMicForSinging(true);
+    }
 
     mode = "carol";
     SFX.stopMusic();
@@ -1147,6 +1247,187 @@
     camera.y += (player.y - 18 - camera.y) * Math.min(1, dt * 7.5);
   }
 
+  // Octave-independent signed semitone distance in [-6, +6]
+  function foldedSemitoneDiff(sungMidi, targetMidi) {
+    let d = (sungMidi - targetMidi) % 12;
+    if (d > 6) d -= 12;
+    if (d < -6) d += 12;
+    return d;
+  }
+
+  function updateSingerKey(note, sungMidi) {
+    if (!Number.isFinite(sungMidi) || sungMidi <= 0) return;
+    const rawOffset = foldedSemitoneDiff(sungMidi, note.midi);
+    if (carolSession.keyOffsetWeight === 0) {
+      carolSession.keyOffsetSemi = rawOffset;
+      carolSession.keyOffsetWeight = 1;
+    } else {
+      const delta = foldedSemitoneDiff(rawOffset, carolSession.keyOffsetSemi);
+      carolSession.keyOffsetSemi = foldedSemitoneDiff(
+        carolSession.keyOffsetSemi + delta * 0.28,
+        0
+      );
+      carolSession.keyOffsetWeight++;
+    }
+    carolSession.prevTargetMidi = note.midi;
+    carolSession.prevSungMidi = sungMidi;
+  }
+
+  function evaluateMicSinging() {
+    if (currentSingMode === "buttons") return;
+    const mic = SFX.updateMic();
+    if (mic.status !== "listening") return;
+
+    if (mic.voiceActive) {
+      if (carolSession.singMouthTimer < 0.14) {
+        carolSession.singMouthTimer = 0.14;
+      }
+      if (carolSession.singQuality === "idle") {
+        carolSession.singQuality = "good";
+      }
+    } else {
+      carolSession.pitchHint = "";
+    }
+
+    if (mic.onset) {
+      carolSession.voiceLatchUntil = -99;
+    }
+
+    // Update live vocal orb position (0..1 across the 4-lane highway)
+    const tNow = carolSession.songTime;
+    let focusNote = null;
+    for (let i = 0; i < carolSession.notes.length; i++) {
+      const n = carolSession.notes[i];
+      if (n.status === "pending") {
+        focusNote = n;
+        break;
+      }
+    }
+
+    if (mic.voiceActive && mic.midi > 0) {
+      let targetNorm = 0.5;
+      if (currentSingMode === "karaoke" && focusNote && focusNote.time - tNow <= 1.6) {
+        const laneCenterNorm = (focusNote.lane + 0.5) / 4;
+        const rawDiff = foldedSemitoneDiff(mic.midi, focusNote.midi);
+        const adjDiff =
+          carolSession.keyOffsetWeight > 0
+            ? foldedSemitoneDiff(mic.midi - carolSession.keyOffsetSemi, focusNote.midi)
+            : rawDiff;
+        const bestSigned = Math.abs(rawDiff) <= Math.abs(adjDiff) ? rawDiff : adjDiff;
+        targetNorm = Math.max(0.06, Math.min(0.94, laneCenterNorm + bestSigned * 0.068));
+      } else {
+        const chromaNorm = (((mic.midi - 48) % 12) + 12) % 12 / 12;
+        targetNorm = 0.08 + chromaNorm * 0.84;
+      }
+      carolSession.orbX += (targetNorm - carolSession.orbX) * 0.36;
+    }
+
+    if (carolSession.phase !== "singing" && !(carolSession.phase === "countdown" && tNow >= -0.17)) {
+      return;
+    }
+    if (!focusNote) return;
+
+    const dtNote = tNow - focusNote.time;
+    if (dtNote < -0.17 || dtNote > 0.28) {
+      return;
+    }
+
+    // Voice-Beat Mode: rhythm-only vocal detection (any pitch works!)
+    if (currentSingMode === "voice") {
+      const canTrigger =
+        mic.onset || (mic.voiceActive && dtNote >= -0.05 && tNow >= carolSession.voiceLatchUntil);
+      if (canTrigger) {
+        const quality = Math.abs(dtNote) <= 0.145 ? "perfect" : "good";
+        focusNote.status = quality;
+        carolSession.laneFlashes[focusNote.lane] = 1.0;
+        carolSession.voiceLatchUntil =
+          focusNote.time + Math.min(0.18, Math.max(0.09, focusNote.dur * 0.45));
+        registerNoteOutcome(
+          focusNote,
+          quality,
+          quality === "perfect" ? "judgePerfect" : "judgeGood"
+        );
+      }
+      return;
+    }
+
+    // Karaoke Mode (default): Pitch + Rhythm with octave-folding & adaptive key/interval forgiveness
+    if (mic.voiceActive && tNow >= carolSession.voiceLatchUntil) {
+      if (mic.freq > 0 && mic.clarity >= 0.35) {
+        const rawDiff = foldedSemitoneDiff(mic.midi, focusNote.midi);
+        const adjDiff =
+          carolSession.keyOffsetWeight > 0
+            ? foldedSemitoneDiff(mic.midi - carolSession.keyOffsetSemi, focusNote.midi)
+            : rawDiff;
+        const bestSigned = Math.abs(rawDiff) <= Math.abs(adjDiff) ? rawDiff : adjDiff;
+        const absSemi = Math.abs(bestSigned);
+
+        let relAbs = 99;
+        if (carolSession.prevTargetMidi !== null && carolSession.prevSungMidi !== null) {
+          const expStep = foldedSemitoneDiff(focusNote.midi, carolSession.prevTargetMidi);
+          const actStep = foldedSemitoneDiff(mic.midi, carolSession.prevSungMidi);
+          relAbs = Math.abs(foldedSemitoneDiff(actStep, expStep));
+        }
+
+        const effSemi = Math.min(absSemi, relAbs + 0.25);
+        if (effSemi <= 1.95) {
+          carolSession.pitchHint = "on";
+        } else {
+          carolSession.pitchHint = bestSigned < 0 ? "low" : "high";
+        }
+
+        if (effSemi <= 1.95) {
+          if (Math.abs(dtNote) <= 0.175) {
+            focusNote.status = "perfect";
+            carolSession.laneFlashes[focusNote.lane] = 1.0;
+            carolSession.voiceLatchUntil =
+              focusNote.time + Math.min(0.17, Math.max(0.08, focusNote.dur * 0.42));
+            updateSingerKey(focusNote, mic.midi);
+            registerNoteOutcome(focusNote, "perfect", "judgePerfect");
+            return;
+          }
+          focusNote.bestMicQuality = "perfect";
+          focusNote._candidateMidi = mic.midi;
+        } else if (effSemi <= 3.35) {
+          if (focusNote.bestMicQuality !== "perfect") {
+            focusNote.bestMicQuality = "good";
+            focusNote._candidateMidi = mic.midi;
+          }
+        } else if (
+          carolSession.keyOffsetWeight === 0 &&
+          focusNote.index === 0 &&
+          mic.clarity >= 0.56
+        ) {
+          // Seed singer's comfortable starting key on the very first note of the carol
+          focusNote.bestMicQuality = "good";
+          focusNote._candidateMidi = mic.midi;
+          carolSession.pitchHint = "on";
+        } else {
+          focusNote.offKeyFrames++;
+        }
+      } else {
+        focusNote.voicedFrames++;
+        // Allow short half-beat passing syllables ("a", "Mer-", "Fa-", "la-") to land smoothly
+        if (focusNote.dur <= 0.36 && focusNote.voicedFrames >= 4 && !focusNote.bestMicQuality) {
+          focusNote.bestMicQuality = "good";
+          focusNote._candidateMidi = mic.midi;
+        }
+      }
+    }
+
+    if (focusNote.status === "pending" && focusNote.bestMicQuality && dtNote >= 0.085) {
+      const q = focusNote.bestMicQuality;
+      focusNote.status = q;
+      carolSession.laneFlashes[focusNote.lane] = 1.0;
+      carolSession.voiceLatchUntil =
+        focusNote.time + Math.min(0.17, Math.max(0.08, focusNote.dur * 0.42));
+      if (focusNote._candidateMidi > 0) {
+        updateSingerKey(focusNote, focusNote._candidateMidi);
+      }
+      registerNoteOutcome(focusNote, q, q === "perfect" ? "judgePerfect" : "judgeGood");
+    }
+  }
+
   function updateCarolMode(dt) {
     for (let i = 0; i < 4; i++) {
       if (carolSession.laneFlashes[i] > 0) {
@@ -1166,6 +1447,9 @@
     const carol = carolSession.carol;
 
     if (carolSession.phase === "knocking") {
+      if (currentSingMode !== "buttons") {
+        SFX.updateMic();
+      }
       carolSession.phaseTimer += dt;
       if (carolSession.phaseTimer >= 0.38 && carolSession.phaseTimer - dt < 0.38) {
         SFX.doorOpen();
@@ -1183,6 +1467,7 @@
     if (carolSession.phase === "countdown") {
       const prevTime = carolSession.songTime;
       carolSession.songTime += dt;
+      evaluateMicSinging();
       const beat2 = -carol.beatSec * 2;
       const beat1 = -carol.beatSec * 1;
       if (prevTime < beat2 && carolSession.songTime >= beat2) {
@@ -1210,11 +1495,26 @@
         carolSession.nextBeatIndex++;
       }
 
+      evaluateMicSinging();
+
+      const missWindow = currentSingMode !== "buttons" && SFX.mic.status === "listening" ? 0.28 : 0.25;
       for (let i = 0; i < carolSession.notes.length; i++) {
         const n = carolSession.notes[i];
-        if (n.status === "pending" && carolSession.songTime > n.time + 0.25) {
-          n.status = "miss";
-          registerNoteOutcome(n, "miss", "judgeMiss");
+        if (n.status === "pending" && carolSession.songTime > n.time + missWindow) {
+          if (n.bestMicQuality) {
+            const q = n.bestMicQuality;
+            n.status = q;
+            carolSession.laneFlashes[n.lane] = 1.0;
+            if (n._candidateMidi > 0) {
+              updateSingerKey(n, n._candidateMidi);
+            }
+            registerNoteOutcome(n, q, q === "perfect" ? "judgePerfect" : "judgeGood");
+          } else {
+            n.status = "miss";
+            const missKey =
+              currentSingMode === "karaoke" && n.offKeyFrames >= 2 ? "judgeOffKey" : "judgeMiss";
+            registerNoteOutcome(n, "miss", missKey);
+          }
         }
       }
 
@@ -2096,6 +2396,55 @@
     }
     ctx.restore();
 
+    // Live Vocal Pitch Orb / Voice Pulse on Hit Line when Mic is active!
+    if (currentSingMode !== "buttons" && SFX.mic && SFX.mic.status === "listening") {
+      const mic = SFX.mic;
+      if (mic.level > 0.04) {
+        ctx.save();
+        ctx.strokeStyle =
+          carolSession.pitchHint === "on"
+            ? `rgba(74, 222, 128, ${Math.min(0.85, 0.25 + mic.level * 0.75)})`
+            : `rgba(253, 224, 71, ${Math.min(0.8, 0.2 + mic.level * 0.65)})`;
+        ctx.lineWidth = 3 + mic.level * 4;
+        ctx.beginPath();
+        ctx.moveTo(laneAreaX + 8, hitLineY);
+        ctx.lineTo(laneAreaX + laneAreaW - 8, hitLineY);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (currentSingMode === "karaoke" && mic.voiceActive && mic.midi > 0) {
+        const orbScreenX = laneAreaX + carolSession.orbX * laneAreaW;
+        const onPitch = carolSession.pitchHint === "on";
+        const orbCol = onPitch ? "#4ade80" : "#38bdf8";
+        SPR.drawWarmGlow(
+          ctx,
+          orbScreenX,
+          hitLineY,
+          24 + mic.level * 12,
+          0.55,
+          onPitch ? "74, 222, 128" : "56, 189, 248"
+        );
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(orbScreenX, hitLineY, 11 + mic.level * 3, 0, Math.PI * 2);
+        ctx.fillStyle = orbCol;
+        ctx.fill();
+        ctx.strokeStyle = "#fffbeb";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        if (mic.noteName) {
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 9.5px ui-monospace, Menlo, monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(mic.noteName, orbScreenX, hitLineY + 0.5);
+        }
+        ctx.restore();
+      }
+    }
+
     if (carolSession.phase === "knocking") {
       ctx.fillStyle = "#fde047";
       ctx.font = "bold 20px ui-monospace, Menlo, monospace";
@@ -2132,50 +2481,208 @@
     }
 
     carolSession.bellHitBoxes = [];
+    carolSession.carolActionBoxes = [];
     const btnY = panelY + panelH - bellAreaH + 4;
     const btnH = bellAreaH - 14;
 
-    for (let l = 0; l < 4; l++) {
-      const meta = LANE_META[l];
-      const bx = laneAreaX + l * laneW + 4;
-      const bw = laneW - 8;
-      const pressed = carolSession.laneFlashes[l] > 0.25;
+    if (currentSingMode === "buttons") {
+      for (let l = 0; l < 4; l++) {
+        const meta = LANE_META[l];
+        const bx = laneAreaX + l * laneW + 4;
+        const bw = laneW - 8;
+        const pressed = carolSession.laneFlashes[l] > 0.25;
 
-      carolSession.bellHitBoxes.push({
-        lane: l,
-        x: bx,
-        y: btnY - 10,
-        w: bw,
-        h: btnH + 14,
-      });
+        carolSession.bellHitBoxes.push({
+          lane: l,
+          x: bx,
+          y: btnY - 10,
+          w: bw,
+          h: btnH + 14,
+        });
 
-      drawRoundRect(bx, btnY + (pressed ? 2 : 0), bw, btnH, 12);
-      ctx.fillStyle = pressed ? meta.color : meta.dark;
+        drawRoundRect(bx, btnY + (pressed ? 2 : 0), bw, btnH, 12);
+        ctx.fillStyle = pressed ? meta.color : meta.dark;
+        ctx.fill();
+        ctx.strokeStyle = meta.color;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.fillStyle = pressed && l === 3 ? "#1e293b" : "#ffffff";
+        ctx.font = "bold 17px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(meta.key, bx + bw * 0.5, btnY + btnH * 0.4 + (pressed ? 2 : 0));
+
+        ctx.fillStyle = pressed && l === 3 ? "#1e293b" : "#dbeafe";
+        ctx.font = "bold 10px ui-monospace, Menlo, monospace";
+        ctx.fillText(
+          fmt(t.tapBell, { key: meta.altKey }),
+          bx + bw * 0.5,
+          btnY + btnH * 0.76 + (pressed ? 2 : 0)
+        );
+      }
+    } else {
+      // Allow tapping directly on the 4 lane hit circles on the highway as hybrid fallback
+      for (let l = 0; l < 4; l++) {
+        carolSession.bellHitBoxes.push({
+          lane: l,
+          x: laneAreaX + l * laneW,
+          y: hitLineY - 26,
+          w: laneW,
+          h: 48,
+        });
+      }
+
+      const mic = SFX.mic;
+      const modeBtnW = 104;
+      const dockGap = 8;
+      const dockX = laneAreaX;
+      const dockW = laneAreaW - modeBtnW - dockGap;
+      const modeBtnX = dockX + dockW + dockGap;
+
+      if (mic.status === "listening") {
+        // Live Karaoke / Voice-Beat Vocal Meter Dock
+        drawRoundRect(dockX, btnY, dockW, btnH, 12);
+        ctx.fillStyle = "rgba(16, 40, 62, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = mic.voiceActive ? "#4ade80" : "rgba(253, 224, 71, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        SPR.drawMicIcon(ctx, dockX + 22, btnY + btnH * 0.5, 23, true, mic.level);
+
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+        const promptLabel =
+          currentSingMode === "karaoke" ? t.micDockSingKaraoke : t.micDockSingVoice;
+        if (ctx.measureText(promptLabel).width > dockW - 48) {
+          ctx.font = "bold 9.5px ui-monospace, Menlo, monospace";
+        }
+        ctx.fillText(promptLabel, dockX + 42, btnY + 16);
+
+        // Live VU Meter Bar
+        const vuX = dockX + 42;
+        const vuY = btnY + 30;
+        const vuW = Math.max(54, dockW - 172);
+        const vuH = 12;
+        drawRoundRect(vuX, vuY, vuW, vuH, 6);
+        ctx.fillStyle = "rgba(11, 23, 42, 0.9)";
+        ctx.fill();
+
+        const fillVu = Math.max(0, Math.min(vuW, mic.level * vuW));
+        if (fillVu > 2) {
+          drawRoundRect(vuX, vuY, fillVu, vuH, 6);
+          ctx.fillStyle = mic.voiceActive ? "#4ade80" : "#38bdf8";
+          ctx.fill();
+        }
+
+        // Detected Pitch & Guidance readout
+        let statusStr = "";
+        let statusCol = "#93c5fd";
+        if (mic.voiceActive) {
+          if (currentSingMode === "karaoke") {
+            const pitchTag = mic.noteName ? `♪ ${mic.noteName}` : "♪";
+            if (carolSession.pitchHint === "on") {
+              statusStr = `${pitchTag} ${t.micDockPitchOn}`;
+              statusCol = "#4ade80";
+            } else if (carolSession.pitchHint === "low") {
+              statusStr = `${pitchTag} ${t.micDockPitchLow}`;
+              statusCol = "#38bdf8";
+            } else if (carolSession.pitchHint === "high") {
+              statusStr = `${pitchTag} ${t.micDockPitchHigh}`;
+              statusCol = "#fb923c";
+            } else {
+              statusStr = `${pitchTag}`;
+              statusCol = "#fde047";
+            }
+          } else {
+            statusStr = t.micDockListening;
+            statusCol = "#4ade80";
+          }
+        } else {
+          statusStr = currentSingMode === "karaoke" ? "♪ --" : "♪";
+          statusCol = "#64748b";
+        }
+
+        ctx.fillStyle = statusCol;
+        ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+        const maxStatusW = dockW - (42 + vuW + 16);
+        if (ctx.measureText(statusStr).width > maxStatusW) {
+          ctx.font = "bold 9.5px ui-monospace, Menlo, monospace";
+        }
+        ctx.textAlign = "right";
+        ctx.fillText(statusStr, dockX + dockW - 10, vuY + vuH * 0.5 + 0.5);
+      } else {
+        // Clickable "Tap to Enable Mic" Prompt Button
+        const requesting = mic.status === "requesting";
+        drawRoundRect(dockX, btnY, dockW, btnH, 12);
+        ctx.fillStyle = requesting ? "rgba(30, 58, 95, 0.92)" : "rgba(21, 128, 61, 0.92)";
+        ctx.fill();
+        ctx.strokeStyle = "#fde047";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        SPR.drawMicIcon(ctx, dockX + 22, btnY + btnH * 0.5, 22, true, 0.35);
+
+        ctx.fillStyle = "#fef9c3";
+        ctx.font = "bold 12px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(
+          requesting ? t.micDockRequesting : t.micDockEnable,
+          dockX + 14 + dockW * 0.5,
+          btnY + btnH * 0.5
+        );
+
+        carolSession.carolActionBoxes.push({
+          x: dockX,
+          y: btnY,
+          w: dockW,
+          h: btnH,
+          onClick: () => requestMicForSinging(true),
+        });
+      }
+
+      // Quick Mode Switch Button on the right ([V] KARAOKE / [V] BEAT / USE BUTTONS)
+      const rightIsFallback = mic.status !== "listening";
+      drawRoundRect(modeBtnX, btnY, modeBtnW, btnH, 12);
+      ctx.fillStyle = "rgba(23, 46, 79, 0.94)";
       ctx.fill();
-      ctx.strokeStyle = meta.color;
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "rgba(253, 224, 71, 0.7)";
+      ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      ctx.fillStyle = pressed && l === 3 ? "#1e293b" : "#ffffff";
-      ctx.font = "bold 17px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = "#fde047";
+      ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(meta.key, bx + bw * 0.5, btnY + btnH * 0.4 + (pressed ? 2 : 0));
+      const rightLabel = rightIsFallback
+        ? t.micUseButtonsBtn
+        : (t.micDockModeBtn && t.micDockModeBtn[currentSingMode]) || "[V] MODE";
+      ctx.fillText(rightLabel, modeBtnX + modeBtnW * 0.5, btnY + btnH * 0.5);
 
-      ctx.fillStyle = pressed && l === 3 ? "#1e293b" : "#dbeafe";
-      ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-      ctx.fillText(
-        fmt(t.tapBell, { key: meta.altKey }),
-        bx + bw * 0.5,
-        btnY + btnH * 0.76 + (pressed ? 2 : 0)
-      );
+      carolSession.carolActionBoxes.push({
+        x: modeBtnX,
+        y: btnY,
+        w: modeBtnW,
+        h: btnH,
+        onClick: () => {
+          if (rightIsFallback) {
+            setSingMode("buttons", true);
+          } else {
+            cycleSingMode(true);
+          }
+        },
+      });
     }
 
     ctx.restore();
   }
 
-  // Helper to render Language & Carol Songbook pill rows on Title & Pause screens
-  function drawOptionPillRows(startX, innerW, row1Y, row2Y, pillH) {
+  // Helper to render Language, Carol Songbook & Singing Mode pill rows on Title & Pause screens
+  function drawOptionPillRows(startX, innerW, row1Y, row2Y, row3Y, pillH) {
     const t = T();
     const compact = innerW < 340;
     const labelW = compact ? 72 : 90;
@@ -2190,6 +2697,7 @@
     ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
     ctx.fillText(t.optLanguageLabel, startX, row1Y + pillH * 0.5);
     ctx.fillText(t.optCarolsLabel, startX, row2Y + pillH * 0.5);
+    ctx.fillText(t.optSingingLabel, startX, row3Y + pillH * 0.5);
 
     // Row 1: Language [ENGLISH] [NORSK]
     const langOpts = [
@@ -2227,7 +2735,11 @@
     const songOpts = [
       { id: "songs_en", val: "en", label: compact ? "EN" : t.optSongsEn },
       { id: "songs_no", val: "no", label: compact ? "NO" : t.optSongsNo },
-      { id: "songs_mix", val: "mix", label: compact ? (currentLang === "no" ? "MIKS" : "MIX") : t.optSongsMix },
+      {
+        id: "songs_mix",
+        val: "mix",
+        label: compact ? (currentLang === "no" ? "MIKS" : "MIX") : t.optSongsMix,
+      },
     ];
     const songBtnW = (pillsW - gap * 2) / 3;
     for (let i = 0; i < songOpts.length; i++) {
@@ -2242,9 +2754,7 @@
       ctx.stroke();
 
       ctx.fillStyle = active ? "#fef08a" : "#cbd5e1";
-      ctx.font = compact
-        ? "bold 10.5px ui-monospace, Menlo, monospace"
-        : "bold 10.5px ui-monospace, Menlo, monospace";
+      ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.fillText(opt.label, bx + songBtnW * 0.5, row2Y + pillH * 0.5 + 0.5);
 
@@ -2255,6 +2765,47 @@
         w: songBtnW,
         h: pillH,
         onClick: () => setSongbook(opt.val, true),
+      });
+    }
+
+    // Row 3: Singing Mode [KARAOKE] [VOICE BEAT] [BUTTONS]
+    const singOpts = [
+      { id: "sing_karaoke", val: "karaoke", label: t.optSingKaraoke },
+      {
+        id: "sing_voice",
+        val: "voice",
+        label: compact ? (currentLang === "no" ? "TAKT" : "BEAT") : t.optSingVoice,
+      },
+      {
+        id: "sing_buttons",
+        val: "buttons",
+        label: compact ? (currentLang === "no" ? "KNAPP" : "KEYS") : t.optSingButtons,
+      },
+    ];
+    const singBtnW = (pillsW - gap * 2) / 3;
+    for (let i = 0; i < singOpts.length; i++) {
+      const opt = singOpts[i];
+      const bx = pillsX + i * (singBtnW + gap);
+      const active = currentSingMode === opt.val;
+      drawRoundRect(bx, row3Y, singBtnW, pillH, 8);
+      ctx.fillStyle = active ? "rgba(124, 45, 18, 0.92)" : "rgba(15, 29, 50, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = active ? "#fde047" : "rgba(148, 197, 255, 0.35)";
+      ctx.lineWidth = active ? 2 : 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = active ? "#fef08a" : "#cbd5e1";
+      ctx.font = "bold 10px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(opt.label, bx + singBtnW * 0.5, row3Y + pillH * 0.5 + 0.5);
+
+      overlayButtons.push({
+        id: opt.id,
+        x: bx,
+        y: row3Y,
+        w: singBtnW,
+        h: pillH,
+        onClick: () => setSingMode(opt.val, true),
       });
     }
     ctx.restore();
@@ -2562,10 +3113,10 @@
 
     const availH = H - hudTopOffset - 12;
     const cardW = Math.min(W - 28, 500);
-    const cardH = Math.min(availH, 404);
+    const cardH = Math.min(availH, 434);
     const cardX = (W - cardW) * 0.5;
     const cardY = hudTopOffset + Math.max(4, (availH - cardH) * 0.5);
-    const tight = cardH < 378;
+    const tight = cardH < 410;
 
     drawRoundRect(cardX, cardY, cardW, cardH, 22);
     ctx.fillStyle = "rgba(12, 25, 45, 0.94)";
@@ -2574,27 +3125,27 @@
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    SPR.drawGiftIcon(ctx, cardX + 42, cardY + 38, "halmbukk", 32, time);
-    SPR.drawGiftIcon(ctx, cardX + cardW - 42, cardY + 38, "selbuvotter", 32, time);
+    SPR.drawGiftIcon(ctx, cardX + 42, cardY + 36, "halmbukk", 30, time);
+    SPR.drawGiftIcon(ctx, cardX + cardW - 42, cardY + 36, "selbuvotter", 30, time);
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#fde047";
     ctx.font = tight
-      ? "bold 20px ui-monospace, Menlo, monospace"
+      ? "bold 19.5px ui-monospace, Menlo, monospace"
       : "bold 23px ui-monospace, Menlo, monospace";
-    ctx.fillText(t.titleHeading, W * 0.5, cardY + 16);
+    ctx.fillText(t.titleHeading, W * 0.5, cardY + 14);
 
     ctx.fillStyle = "#93c5fd";
     ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
-    ctx.fillText(t.titleSubheading, W * 0.5, cardY + 44);
+    ctx.fillText(t.titleSubheading, W * 0.5, cardY + 41);
 
     const lines = t.titleRules || [];
-    const ruleStartY = tight ? cardY + 68 : cardY + 74;
-    const ruleStep = tight ? 19 : 21;
+    const ruleStartY = tight ? cardY + 62 : cardY + 68;
+    const ruleStep = tight ? 17.5 : 20;
     ctx.fillStyle = "#e2f1ff";
     ctx.font = tight
-      ? "11.5px ui-monospace, Menlo, monospace"
+      ? "11px ui-monospace, Menlo, monospace"
       : "12px ui-monospace, Menlo, monospace";
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], W * 0.5, ruleStartY + i * ruleStep);
@@ -2602,18 +3153,20 @@
 
     // Start CTA Button at bottom
     const btnW = Math.min(cardW - 56, 290);
-    const btnH = tight ? 42 : 46;
+    const btnH = tight ? 39 : 44;
     const btnX = (W - btnW) * 0.5;
-    const btnY = cardY + cardH - btnH - 14;
+    const btnY = cardY + cardH - btnH - 12;
 
-    // Language & Carol Songbook Selector Pills above Start Button
-    const pillH = tight ? 26 : 29;
-    const row2Y = btnY - pillH - 10;
-    const row1Y = row2Y - pillH - 6;
+    // Language, Carol Songbook & Singing Mode Selector Pills above Start Button
+    const pillH = tight ? 24 : 27;
+    const pillGap = tight ? 5 : 6;
+    const row3Y = btnY - pillH - (tight ? 8 : 10);
+    const row2Y = row3Y - pillH - pillGap;
+    const row1Y = row2Y - pillH - pillGap;
 
     if (bestRecord.score > 0) {
       ctx.fillStyle = "#fbbf24";
-      ctx.font = "bold 11.5px ui-monospace, Menlo, monospace";
+      ctx.font = "bold 11px ui-monospace, Menlo, monospace";
       ctx.fillText(
         fmt(t.bestRecordTitle, {
           score: bestRecord.score,
@@ -2621,11 +3174,11 @@
           stars: bestRecord.stars,
         }),
         W * 0.5,
-        row1Y - 22
+        row1Y - (tight ? 17 : 20)
       );
     }
 
-    drawOptionPillRows(cardX + 24, cardW - 48, row1Y, row2Y, pillH);
+    drawOptionPillRows(cardX + 24, cardW - 48, row1Y, row2Y, row3Y, pillH);
 
     const pulse = 1 + Math.sin(time * 4.5) * 0.02;
     ctx.save();
@@ -2660,10 +3213,11 @@
     ctx.fillStyle = "rgba(6, 13, 25, 0.72)";
     ctx.fillRect(0, 0, W, H);
 
-    const bw = Math.min(W - 28, 410);
-    const bh = 236;
+    const availH = H - hudTopOffset - 12;
+    const bw = Math.min(W - 28, 420);
+    const bh = Math.min(availH, 272);
     const bx = (W - bw) * 0.5;
-    const by = Math.max(hudTopOffset + 8, (H - bh) * 0.5);
+    const by = hudTopOffset + Math.max(4, (availH - bh) * 0.5);
 
     drawRoundRect(bx, by, bw, bh, 18);
     ctx.fillStyle = "rgba(13, 27, 48, 0.96)";
@@ -2676,17 +3230,17 @@
     ctx.textBaseline = "top";
     ctx.fillStyle = "#fde047";
     ctx.font = "bold 20px ui-monospace, Menlo, monospace";
-    ctx.fillText(t.pausedTitle, W * 0.5, by + 16);
+    ctx.fillText(t.pausedTitle, W * 0.5, by + 15);
 
     ctx.fillStyle = "#dbeafe";
     ctx.font = "11.5px ui-monospace, Menlo, monospace";
-    ctx.fillText(t.pauseResumeHint, W * 0.5, by + 46);
+    ctx.fillText(t.pauseResumeHint, W * 0.5, by + 44);
 
-    // Language & Carol Songbook Selector Pills inside Pause Menu!
-    drawOptionPillRows(bx + 20, bw - 40, by + 76, by + 114, 30);
+    // Language, Carol Songbook & Singing Mode Selector Pills inside Pause Menu!
+    drawOptionPillRows(bx + 20, bw - 40, by + 72, by + 107, by + 142, 28);
 
     // Resume & Restart Action Buttons
-    const btnY = by + bh - 56;
+    const btnY = by + bh - 54;
     const btnH = 40;
     const gap = 12;
     const actionW = (bw - 40 - gap) * 0.5;
@@ -2819,6 +3373,10 @@
       muteBtn.textContent = muted ? T().sfxOff : T().sfxOn;
       return;
     }
+    if (code === "KeyV" && !e.repeat) {
+      cycleSingMode(true);
+      return;
+    }
     if (code === "KeyL" && !e.repeat) {
       cycleLanguage(true);
       return;
@@ -2934,6 +3492,13 @@
     }
 
     if (mode === "carol") {
+      for (let i = 0; i < carolSession.carolActionBoxes.length; i++) {
+        const b = carolSession.carolActionBoxes[i];
+        if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
+          b.onClick();
+          return;
+        }
+      }
       for (let i = 0; i < carolSession.bellHitBoxes.length; i++) {
         const b = carolSession.bellHitBoxes[i];
         if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -3000,6 +3565,25 @@
       songsBtn.blur();
     });
   }
+
+  if (micBtn) {
+    micBtn.addEventListener("click", () => {
+      SFX.init();
+      cycleSingMode(true);
+      micBtn.blur();
+    });
+  }
+
+  // Ensure mobile Safari click activation can also unlock getUserMedia if pointerdown wasn't enough
+  canvas.addEventListener("click", () => {
+    if (
+      currentSingMode !== "buttons" &&
+      (mode === "explore" || mode === "carol") &&
+      SFX.mic.status === "idle"
+    ) {
+      requestMicForSinging(true);
+    }
+  });
 
   if (fullscreenBtn) {
     const canFullscreen = Boolean(
@@ -3085,11 +3669,21 @@
     });
   }
 
-  window.addEventListener("resize", resizeCanvas);
-  window.addEventListener("orientationchange", resizeCanvas);
+  window.addEventListener("resize", () => {
+    syncMicBtn();
+    resizeCanvas();
+  });
+  window.addEventListener("orientationchange", () => {
+    syncMicBtn();
+    resizeCanvas();
+  });
   if (window.visualViewport) {
     window.visualViewport.addEventListener("resize", resizeCanvas);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    syncMicBtn();
+  });
 
   // Boot & Animation Loop
   buildHyttefeltWorld();

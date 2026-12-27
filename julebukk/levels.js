@@ -33,16 +33,20 @@
 
   function makeCarol(def) {
     const beatSec = 60 / def.bpm;
-    const notes = def.notes.map((n, idx) => ({
-      index: idx,
-      beat: n[0],
-      time: n[0] * beatSec,
-      lane: n[1], // 0: Left, 1: Down, 2: Up, 3: Right
-      pitch: n[2],
-      freq: noteHz(n[2]),
-      lyric: n[3] || "♪",
-      dur: (n[4] || 0.9) * beatSec,
-    }));
+    const notes = def.notes.map((n, idx) => {
+      const freq = noteHz(n[2]);
+      return {
+        index: idx,
+        beat: n[0],
+        time: n[0] * beatSec,
+        lane: n[1], // 0: Left, 1: Down, 2: Up, 3: Right
+        pitch: n[2],
+        freq,
+        midi: 69 + 12 * Math.log2(freq / 440),
+        lyric: n[3] || "♪",
+        dur: (n[4] || 0.9) * beatSec,
+      };
+    });
     const last = notes[notes.length - 1];
     return {
       id: def.id,
@@ -950,6 +954,17 @@
         mix: "♪ MIX",
       },
       songsBtnTitle: "Switch Carols: English / Norwegian / Mix (C)",
+      micBtn: {
+        karaoke: "MIC: KARAOKE",
+        voice: "MIC: BEAT",
+        buttons: "MIC: OFF",
+      },
+      micBtnShort: {
+        karaoke: "KARAOKE",
+        voice: "BEAT",
+        buttons: "KEYS",
+      },
+      micBtnTitle: "Switch Singing Mode: Karaoke / Voice Beat / Buttons (V)",
       fullEnter: "FULL",
       fullExit: "EXIT",
       fullEnterAria: "Enter Fullscreen",
@@ -963,8 +978,8 @@
       controlsHtml:
         '<span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Walk</span>' +
         '<span><kbd>Space</kbd> / <kbd>E</kbd> Knock</span>' +
-        '<span><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> / <kbd>1-4</kbd> Sing</span>' +
-        '<span><kbd>L</kbd> Lang &middot; <kbd>C</kbd> Songs &middot; <kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>',
+        '<span>Mic / <kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> / <kbd>1-4</kbd> Sing</span>' +
+        '<span><kbd>V</kbd> Mic &middot; <kbd>L</kbd> Lang &middot; <kbd>C</kbd> Songs &middot; <kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>',
       lanes: ["Low", "Mid", "Clear", "High"],
 
       // Banners & Popups
@@ -988,6 +1003,22 @@
           sub: "A holiday blend of classic English & Norwegian Christmas carols!",
         },
       },
+      singModeSwitched: {
+        karaoke: {
+          title: "SINGING MODE: KARAOKE (MIC)",
+          sub: "Sing the melody into your microphone — pitch & rhythm both count!",
+        },
+        voice: {
+          title: "SINGING MODE: VOICE BEAT (MIC)",
+          sub: "Sing or hum on the beat — any pitch works!",
+        },
+        buttons: {
+          title: "SINGING MODE: BUTTONS ONLY",
+          sub: "Microphone off — use Arrows, WASD, 1-4, or tap the bells!",
+        },
+      },
+      micDeniedTitle: "MICROPHONE UNAVAILABLE — USING BUTTONS",
+      micDeniedSub: "Allow mic access (HTTPS/localhost) or press [V] to switch modes.",
       popupGlogg: "WARM GLØGG! +150",
       popupNisse: "MERRY CHRISTMAS FROM THE BARN GNOME! +100",
       popupMoose: "THE MOUNTAIN MOOSE SAYS HELLO! ♪",
@@ -1011,10 +1042,25 @@
       judgePerfect: "PERFECT! ♪",
       judgeGood: "GOOD! ♪",
       judgeWrong: "WRONG NOTE! BAA!",
+      judgeOffKey: "OFF-KEY! BAA!",
       judgeEarly: "TOO EARLY! BAA!",
       judgeMiss: "MISSED NOTE! BAA!",
       streakSuffix: "x STREAK!",
       tapBell: "[{key}] TAP",
+      micDockEnable: "TAP TO ENABLE MIC",
+      micDockRequesting: "ALLOW MIC IN BROWSER...",
+      micDockSingKaraoke: "SING INTO MIC! (Pitch + Beat)",
+      micDockSingVoice: "SING ON THE BEAT! (Any Pitch)",
+      micDockPitchOn: "ON PITCH!",
+      micDockPitchLow: "HIGHER ↑",
+      micDockPitchHigh: "LOWER ↓",
+      micDockListening: "SINGING ♪",
+      micDockModeBtn: {
+        karaoke: "[V] KARAOKE",
+        voice: "[V] BEAT",
+        buttons: "[V] BUTTONS",
+      },
+      micUseButtonsBtn: "USE BUTTONS",
 
       // Result Card
       result3Stars: "★★★ CAROLING MASTER! ★★★",
@@ -1045,18 +1091,22 @@
       titleRules: [
         "1. Stroll the snowy mountain village by lantern light.",
         "2. Knock on all 8 cozy cabin doors to go caroling!",
-        "3. Sing festive Christmas carols on the beat",
-        "   (← ↓ ↑ → / WASD / 1-4 / Tap Carol Bells).",
+        "3. Sing carols into your mic in Karaoke mode,",
+        "   or toggle Voice Beat / Buttons [V] anytime!",
         "4. Reach 50%+ cheer to win each cabin's gift prize!",
       ],
       bestRecordTitle: "Best Record: {score} pts • {gifts}/8 Gifts • ★ {stars}/24",
       optLanguageLabel: "LANGUAGE:",
       optCarolsLabel: "CAROLS:",
+      optSingingLabel: "SINGING:",
       optLangEn: "ENGLISH",
       optLangNo: "NORSK",
       optSongsEn: "ENGLISH",
       optSongsNo: "NORWEGIAN",
       optSongsMix: "MIX (EN+NO)",
+      optSingKaraoke: "KARAOKE",
+      optSingVoice: "VOICE BEAT",
+      optSingButtons: "BUTTONS",
       btnStart: "GO CAROLING! (START) →",
 
       // Pause Card
@@ -1079,6 +1129,17 @@
         mix: "♪ MIKS",
       },
       songsBtnTitle: "Bytt julesanger: Norsk / Engelsk / Miks (C)",
+      micBtn: {
+        karaoke: "MIK: KARAOKE",
+        voice: "MIK: TAKT",
+        buttons: "MIK: AV",
+      },
+      micBtnShort: {
+        karaoke: "KARAOKE",
+        voice: "TAKT",
+        buttons: "KNAPP",
+      },
+      micBtnTitle: "Bytt syngemodus: Karaoke / Stemmetakt / Knapper (V)",
       fullEnter: "FULL",
       fullExit: "LUKK",
       fullEnterAria: "Fullskjerm",
@@ -1092,8 +1153,8 @@
       controlsHtml:
         '<span><kbd>WASD</kbd> / <kbd>Piler</kbd> Gå</span>' +
         '<span><kbd>Space</kbd> / <kbd>E</kbd> Bank på</span>' +
-        '<span><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> / <kbd>1-4</kbd> Syng</span>' +
-        '<span><kbd>L</kbd> Språk &middot; <kbd>C</kbd> Sanger &middot; <kbd>M</kbd> Lyd &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Start på nytt</span>',
+        '<span>Mik / <kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> / <kbd>1-4</kbd> Syng</span>' +
+        '<span><kbd>V</kbd> Mik &middot; <kbd>L</kbd> Språk &middot; <kbd>C</kbd> Sanger &middot; <kbd>M</kbd> Lyd &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Start på nytt</span>',
       lanes: ["Lav", "Midt", "Klar", "Høy"],
 
       // Banners & Popups
@@ -1117,6 +1178,22 @@
           sub: "En festlig blanding av norske og engelske juleklassikere!",
         },
       },
+      singModeSwitched: {
+        karaoke: {
+          title: "SYNGEMODUS: KARAOKE (MIKROFON)",
+          sub: "Syng melodien i mikrofonen — både tonehøyde og takt teller!",
+        },
+        voice: {
+          title: "SYNGEMODUS: ALLSANG I TAKT (MIKROFON)",
+          sub: "Syng eller nynn i takt med musikken — uansett tonehøyde!",
+        },
+        buttons: {
+          title: "SYNGEMODUS: KUN KNAPPER",
+          sub: "Mikrofon av — bruk piltaster, WASD, 1-4 eller trykk på klokkene!",
+        },
+      },
+      micDeniedTitle: "MIKROFON IKKE TILGJENGELIG — BRUKER KNAPPER",
+      micDeniedSub: "Tillat mikrofon (HTTPS/localhost) eller trykk [V] for å bytte modus.",
       popupGlogg: "VARM GLØGG! +150",
       popupNisse: "GOD JUL FRA FJØSNISSEN! +100",
       popupMoose: "FJELLELGEN HILSER! ♪",
@@ -1140,10 +1217,25 @@
       judgePerfect: "PERFEKT! ♪",
       judgeGood: "BRA! ♪",
       judgeWrong: "FEIL TONE! BÆÆ!",
+      judgeOffKey: "SUR TONE! BÆÆ!",
       judgeEarly: "FOR TIDLIG! BÆÆ!",
       judgeMiss: "GLAPP TONEN! BÆÆ!",
       streakSuffix: "x PÅ RAD!",
       tapBell: "[{key}] TRYKK",
+      micDockEnable: "TRYKK FOR MIKROFON",
+      micDockRequesting: "TILLAT MIKROFON...",
+      micDockSingKaraoke: "SYNG I MIKROFONEN! (Tone + Takt)",
+      micDockSingVoice: "SYNG I TAKT! (Fri tonehøyde)",
+      micDockPitchOn: "KLOKKERENT!",
+      micDockPitchLow: "HØYERE ↑",
+      micDockPitchHigh: "LAVERE ↓",
+      micDockListening: "SYNGER ♪",
+      micDockModeBtn: {
+        karaoke: "[V] KARAOKE",
+        voice: "[V] TAKT",
+        buttons: "[V] KNAPPER",
+      },
+      micUseButtonsBtn: "BRUK KNAPPER",
 
       // Result Card
       result3Stars: "★★★ JULEBUKK-MESTER! ★★★",
@@ -1174,18 +1266,22 @@
       titleRules: [
         "1. Vandre langs snødekte hytteveier i lykteskinn.",
         "2. Bank på alle 8 hyttedørene og gå julebukk!",
-        "3. Syng kjente julesanger i takt med musikken",
-        "   (← ↓ ↑ → / WASD / 1-4 / Trykk på klokkene).",
+        "3. Syng julesanger i mikrofonen i Karaoke-modus,",
+        "   eller bytt til Takt / Knapper [V] når som helst!",
         "4. Få minst 50% julestemning for å vinne gavepremie!",
       ],
       bestRecordTitle: "Beste rekord: {score} p • {gifts}/8 gaver • ★ {stars}/24",
       optLanguageLabel: "SPRÅK:",
       optCarolsLabel: "SANGER:",
+      optSingingLabel: "SYNGING:",
       optLangEn: "ENGLISH",
       optLangNo: "NORSK",
       optSongsEn: "ENGELSK",
       optSongsNo: "NORSK",
       optSongsMix: "MIKS (NO+EN)",
+      optSingKaraoke: "KARAOKE",
+      optSingVoice: "STEMMETAKT",
+      optSingButtons: "KNAPPER",
       btnStart: "GÅ JULEBUKK! (START) →",
 
       // Pause Card

@@ -92,6 +92,12 @@ body {
   color: var(--accent-gold);
 }
 
+.icon-btn-mic-live {
+  border-color: rgba(74, 222, 128, 0.85);
+  color: #86efac;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.25), 0 3px 0 rgba(5, 11, 22, 0.78);
+}
+
 .back-btn:hover,
 .icon-btn:hover,
 .back-btn:focus-visible,
@@ -125,6 +131,8 @@ body {
 .top-actions {
   pointer-events: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
 }
