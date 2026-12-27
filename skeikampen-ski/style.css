@@ -21,17 +21,15 @@
 
 html,
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background:
-    radial-gradient(circle at 15% 10%, rgba(103, 232, 249, 0.14), transparent 40%),
-    radial-gradient(circle at 85% 15%, rgba(230, 57, 70, 0.14), transparent 36%),
-    radial-gradient(circle at 50% 95%, rgba(255, 209, 102, 0.10), transparent 42%),
-    var(--bg-deep);
+  background: #edf6ff;
   color: var(--text);
   font-family: var(--font-mono);
   user-select: none;
@@ -41,33 +39,38 @@ body {
 }
 
 .game-shell {
-  display: flex;
-  flex-direction: column;
+  position: relative;
   width: 100%;
   height: 100%;
-  max-width: 1140px;
-  margin: 0 auto;
-  padding: 8px 12px;
-  gap: 8px;
+  margin: 0;
+  padding: 0;
 }
 
 .top-bar {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  flex-shrink: 0;
+  pointer-events: none;
 }
 
 .back-btn,
 .icon-btn {
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 6px 11px;
   border: 2px solid var(--panel-border);
   border-radius: 7px;
-  background: var(--panel);
+  background: rgba(15, 29, 48, 0.84);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   color: var(--text);
   text-decoration: none;
   font-family: var(--font-mono);
@@ -75,8 +78,12 @@ body {
   font-weight: 700;
   letter-spacing: 0.04em;
   cursor: pointer;
-  box-shadow: 0 3px 0 #07101c;
+  box-shadow: 0 3px 0 rgba(7, 16, 28, 0.72);
   transition: transform 0.08s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.icon-btn[hidden] {
+  display: none;
 }
 
 .back-btn:hover,
@@ -84,68 +91,79 @@ body {
 .back-btn:focus-visible,
 .icon-btn:focus-visible {
   border-color: var(--accent-ice);
-  background: var(--panel-hover);
+  background: rgba(25, 48, 77, 0.94);
   outline: none;
 }
 
 .back-btn:active,
 .icon-btn:active {
   transform: translateY(2px);
-  box-shadow: 0 1px 0 #07101c;
+  box-shadow: 0 1px 0 rgba(7, 16, 28, 0.72);
 }
 
 .title-chip {
-  font-size: 13px;
+  padding: 5px 14px;
+  border: 1.5px solid rgba(103, 232, 249, 0.35);
+  border-radius: 999px;
+  background: rgba(15, 29, 48, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.11em;
   color: var(--snow);
-  text-shadow: 0 2px 0 #0a1728, 0 0 12px rgba(103, 232, 249, 0.35);
+  text-shadow: 0 1px 0 #0a1728;
   white-space: nowrap;
 }
 
 .top-actions {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .stage-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 #game-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 16 / 10;
-  object-fit: contain;
-  background: #edf5fc;
-  border: 3px solid var(--panel-border);
-  border-radius: 12px;
-  box-shadow:
-    0 16px 44px rgba(0, 0, 0, 0.52),
-    0 0 0 2px rgba(103, 232, 249, 0.14);
+  background: #edf6ff;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
   cursor: crosshair;
   touch-action: none;
 }
 
 .controls-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 15;
+  pointer-events: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 16px;
+  gap: 6px 14px;
+  max-width: calc(100vw - 24px);
+  padding: 5px 14px;
+  border: 1px solid rgba(103, 232, 249, 0.28);
+  border-radius: 999px;
+  background: rgba(15, 29, 48, 0.78);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-size: 11px;
-  color: var(--muted);
-  flex-shrink: 0;
-  padding-bottom: 2px;
+  color: #cfe4fa;
 }
 
 .controls-bar kbd {
@@ -164,15 +182,15 @@ body {
 
 /* Touch controls */
 .touch-controls {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: max(12px, env(safe-area-inset-bottom));
   display: none;
   justify-content: space-between;
   align-items: flex-end;
   pointer-events: none;
-  z-index: 10;
+  z-index: 18;
 }
 
 .touch-left,
@@ -183,15 +201,15 @@ body {
 }
 
 .touch-btn {
-  min-width: 52px;
-  height: 52px;
-  padding: 0 10px;
-  border-radius: 12px;
+  min-width: 58px;
+  height: 58px;
+  padding: 0 12px;
+  border-radius: 14px;
   border: 2px solid rgba(25, 48, 77, 0.72);
   background: rgba(19, 37, 61, 0.78);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 800;
   backdrop-filter: blur(3px);
   box-shadow: 0 4px 0 rgba(7, 16, 28, 0.7);
@@ -226,9 +244,5 @@ body {
   }
   .title-chip {
     display: none;
-  }
-  .game-shell {
-    padding: 6px;
-    gap: 6px;
   }
 }

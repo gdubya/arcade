@@ -4,6 +4,8 @@
 
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
+  const topBarEl = document.querySelector(".top-bar");
+  const fullscreenBtn = document.getElementById("fullscreen-btn");
   const muteBtn = document.getElementById("mute-btn");
   const pauseBtn = document.getElementById("pause-btn");
   const touchControls = document.getElementById("touch-controls");
@@ -11,24 +13,54 @@
   const SFX = window.SKEI_SFX;
   const SPR = window.SKEI_SPRITES;
 
-  // Logical viewport
-  const W = 960;
-  const H = 600;
+  // Dynamic full-screen logical viewport
+  let W = 960;
+  let H = 600;
+  let dpr = 1;
+  let viewScale = 1;
+  let hudTopOffset = 58;
   const PIXELS_PER_METER = 16;
   const YETI_START_METERS = 2000;
   const STORAGE_KEY = "oliver_skeikampen_ski_best_v1";
 
-  // 7 Classic SkiFree steering stances (-3..+3)
-  // [vx, vy] base speeds at summit; scales modestly steeper down-mountain
-  const STANCES = {
-    "-3": { vx: -195, vy: 62 },
-    "-2": { vx: -285, vy: 325 },
-    "-1": { vx: -155, vy: 425 },
-    "0":  { vx: 0,    vy: 465 },
-    "1":  { vx: 155,  vy: 425 },
-    "2":  { vx: 285,  vy: 325 },
-    "3":  { vx: 195,  vy: 62 },
-  };
+  function getCameraLeadY() {
+    return Math.max(195, Math.min(310, H * 0.30));
+  }
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || 960);
+    const cssH = Math.max(1, rect.height || window.innerHeight || 600);
+
+    // Ensure enough logical slope width/height on compact mobile viewports while staying 1:1 on desktop
+    viewScale = Math.min(1, cssW / 540, cssH / 440);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    W = cssW / viewScale;
+    H = cssH / viewScale;
+
+    canvas.width = Math.max(1, Math.round(cssW * dpr));
+    canvas.height = Math.max(1, Math.round(cssH * dpr));
+
+    if (topBarEl) {
+      const barRect = topBarEl.getBoundingClientRect();
+      hudTopOffset = Math.max(46, (barRect.bottom - rect.top + 10) / viewScale);
+    } else {
+      hudTopOffset = 58;
+    }
+
+    syncSnowflakes();
+    if (mode === "playing") {
+      spawnMountainAhead();
+    }
+  }
+
+  // Continuous carving parameters (smooth, predictable steering with auto-centering)
+  const CARVE_MAX_VX = 325;
+  const STRAIGHT_VY = 475;
+  const CARVE_VY_DROP = 125;
+  const BRAKE_VY = 125;
+  const BRAKE_MAX_VX = 175;
 
   const TRICK_LIST = [
     { id: "spread", name: "SPREAD EAGLE!", pts: 150, dur: 0.34 },
@@ -93,6 +125,8 @@
     vy: 0,
     z: 0,
     vz: 0,
+    steer: 0,
+    braking: false,
     angleIndex: 0,
     tucking: false,
     stamina: 100,
@@ -160,15 +194,20 @@
     boost: false,
     jumpHeld: false,
   };
-  let steerRepeatTimer = 0;
+  let lastSteerDir = 0;
   let pointerSteerActive = false;
+  let activePointerId = null;
   let pointerCanvasX = W * 0.5;
   let pointerCanvasY = H * 0.65;
 
-  // Initialize ambient snowfall
-  function initSnowflakes() {
-    snowflakes = [];
-    for (let i = 0; i < 85; i++) {
+  // Initialize / adapt ambient snowfall to viewport area
+  function syncSnowflakes() {
+    const targetCount = Math.max(75, Math.min(240, Math.round(85 * ((W * H) / (960 * 600)))));
+    for (let i = 0; i < snowflakes.length; i++) {
+      if (snowflakes[i].x > W) snowflakes[i].x = Math.random() * W;
+      if (snowflakes[i].y > H) snowflakes[i].y = Math.random() * H;
+    }
+    while (snowflakes.length < targetCount) {
       snowflakes.push({
         x: Math.random() * W,
         y: Math.random() * H,
@@ -177,8 +216,10 @@
         drift: (Math.random() - 0.5) * 35,
       });
     }
+    if (snowflakes.length > targetCount) {
+      snowflakes.length = targetCount;
+    }
   }
-  initSnowflakes();
 
   function showBanner(text, sub = "", duration = 2.6, danger = false) {
     banner.text = text;
@@ -246,6 +287,8 @@
     player.vy = 0;
     player.z = 0;
     player.vz = 0;
+    player.steer = 0;
+    player.braking = false;
     player.angleIndex = 0;
     player.tucking = false;
     player.stamina = 100;
@@ -265,7 +308,7 @@
     player.yetisEscaped = 0;
 
     camera.x = 0;
-    camera.y = -180;
+    camera.y = -getCameraLeadY();
 
     obstacles = [];
     tracks = [];
@@ -395,10 +438,11 @@
         lastLiftTowerY += 430;
       }
 
-      // Number of items in this horizontal band (spanning player.x - 760 to + 760)
-      const bandWidth = 1560;
-      const density = zone.id === 0 ? 4 : zone.id === 1 ? 5 : zone.id === 2 ? 7 : 7;
-      const count = density + (Math.random() < 0.45 ? 1 : 0);
+      // Number of items in this horizontal band (scales with full-screen width)
+      const bandWidth = Math.max(1560, W + 640);
+      const baseDensity = zone.id === 0 ? 4 : zone.id === 1 ? 5 : zone.id === 2 ? 7 : 7;
+      const scaledDensity = baseDensity * (bandWidth / 1560);
+      const count = Math.floor(scaledDensity) + (Math.random() < (scaledDensity - Math.floor(scaledDensity)) + 0.35 ? 1 : 0);
 
       for (let i = 0; i < count; i++) {
         const ox = player.x - bandWidth * 0.5 + Math.random() * bandWidth;
@@ -410,7 +454,7 @@
         }
         // Keep close overlap away from existing obstacles
         let tooClose = false;
-        for (let k = Math.max(0, obstacles.length - 22); k < obstacles.length; k++) {
+        for (let k = Math.max(0, obstacles.length - 36); k < obstacles.length; k++) {
           const other = obstacles[k];
           if (Math.abs(other.x - ox) < 52 && Math.abs(other.y - oy) < 48) {
             tooClose = true;
@@ -570,6 +614,8 @@
     player.vy = 0;
     player.z = 0;
     player.vz = 0;
+    player.steer = 0;
+    player.braking = false;
     player.tucking = false;
     player.trick = "none";
     player.jumpAirPoints = 0;
@@ -588,8 +634,9 @@
     yeti.leapedOver = false;
     yeti.roarCooldown = 2.6;
     const fromLeft = Math.random() < 0.5;
-    yeti.x = player.x + (fromLeft ? -360 : 360);
-    yeti.y = player.y - 210;
+    const spawnOffsetX = Math.min(480, W * 0.42);
+    yeti.x = player.x + (fromLeft ? -spawnOffsetX : spawnOffsetX);
+    yeti.y = player.y - Math.max(210, getCameraLeadY() + 20);
     yeti.facing = fromLeft ? 1 : -1;
 
     shakeTimer = 0.45;
@@ -633,10 +680,39 @@
     }
   }
 
-  function steerStep(dir) {
-    const prev = player.angleIndex;
-    player.angleIndex = Math.max(-3, Math.min(3, player.angleIndex + dir));
-    if (player.angleIndex !== prev && player.z <= 2 && time - player.lastCarveSound > 0.14) {
+  function computeAngleIndex(steer, braking) {
+    if (braking) {
+      return steer < -0.1 ? -3 : 3;
+    }
+    const absS = Math.abs(steer);
+    if (absS < 0.14) return 0;
+    if (absS < 0.58) return steer < 0 ? -1 : 1;
+    return steer < 0 ? -2 : 2;
+  }
+
+  function updateSteerState(targetSteer, braking, dt) {
+    const prevAngle = player.angleIndex;
+    const prevSteer = player.steer;
+    const reversing = targetSteer !== 0 && prevSteer !== 0 && Math.sign(targetSteer) !== Math.sign(prevSteer);
+    const centering = targetSteer === 0;
+    const rate = centering ? (keys.down ? 14 : 6.2) : reversing ? 11.5 : 8.2;
+    const step = rate * dt;
+
+    if (Math.abs(targetSteer - player.steer) <= step) {
+      player.steer = targetSteer;
+    } else {
+      player.steer += Math.sign(targetSteer - player.steer) * step;
+    }
+
+    player.braking = braking;
+    player.angleIndex = computeAngleIndex(player.steer, player.braking);
+
+    if (
+      player.angleIndex !== prevAngle &&
+      Math.abs(player.angleIndex) >= 2 &&
+      player.z <= 2 &&
+      time - player.lastCarveSound > 0.18
+    ) {
       SFX.carve(Math.abs(player.angleIndex) / 3);
       player.lastCarveSound = time;
     }
@@ -705,53 +781,29 @@
     if (player.iceBoostTimer > 0) player.iceBoostTimer = Math.max(0, player.iceBoostTimer - dt);
     if (player.landBoostTimer > 0) player.landBoostTimer = Math.max(0, player.landBoostTimer - dt);
 
-    // Steering input
+    // Steering input (smooth, deterministic carving with automatic self-centering)
     if (!player.crashed) {
-      if (pointerSteerActive) {
+      let targetSteer = 0;
+      const braking = keys.up;
+
+      if (keys.left || keys.right) {
+        if (keys.left && keys.right) {
+          targetSteer = lastSteerDir || 0;
+        } else {
+          targetSteer = keys.left ? -1 : 1;
+        }
+      } else if (pointerSteerActive) {
         const playerScreenX = W * 0.5 + (player.x - camera.x);
         const dx = pointerCanvasX - playerScreenX;
-        let targetAngle = 0;
-        if (dx < -190) targetAngle = -3;
-        else if (dx < -105) targetAngle = -2;
-        else if (dx < -35) targetAngle = -1;
-        else if (dx > 190) targetAngle = 3;
-        else if (dx > 105) targetAngle = 2;
-        else if (dx > 35) targetAngle = 1;
-        else targetAngle = 0;
-
-        if (targetAngle !== player.angleIndex) {
-          steerRepeatTimer -= dt;
-          if (steerRepeatTimer <= 0) {
-            steerStep(targetAngle > player.angleIndex ? 1 : -1);
-            steerRepeatTimer = 0.065;
-          }
-        }
-      } else {
-        if (keys.down) {
-          player.angleIndex = 0;
-        } else if (keys.left && !keys.right) {
-          steerRepeatTimer -= dt;
-          if (steerRepeatTimer <= 0) {
-            steerStep(-1);
-            steerRepeatTimer = 0.11;
-          }
-        } else if (keys.right && !keys.left) {
-          steerRepeatTimer -= dt;
-          if (steerRepeatTimer <= 0) {
-            steerStep(1);
-            steerRepeatTimer = 0.11;
-          }
-        } else if (keys.up) {
-          steerRepeatTimer -= dt;
-          if (steerRepeatTimer <= 0) {
-            if (player.angleIndex >= 0) steerStep(1);
-            else steerStep(-1);
-            steerRepeatTimer = 0.11;
-          }
+        if (Math.abs(dx) <= 16) {
+          targetSteer = 0;
         } else {
-          steerRepeatTimer = 0;
+          const norm = (Math.abs(dx) - 16) / 155;
+          targetSteer = Math.sign(dx) * Math.min(1, norm);
         }
       }
+
+      updateSteerState(targetSteer, braking, dt);
     }
 
     // Crash recovery
@@ -759,11 +811,13 @@
       player.crashTimer -= dt;
       if (player.crashTimer <= 0) {
         player.crashed = false;
+        player.steer = 0;
+        player.braking = false;
         player.angleIndex = 0;
       }
     } else {
-      // Tuck Boost stamina (classic SkiFree 'F' key!)
-      const wantsTuck = keys.boost && Math.abs(player.angleIndex) <= 2;
+      // Tuck Boost stamina (classic SkiFree 'F' key!) — works smoothly while carving too
+      const wantsTuck = keys.boost && !player.braking;
       if (wantsTuck && player.stamina > 2) {
         if (!player.tucking && player.z <= 2) {
           SFX.boost();
@@ -775,16 +829,16 @@
         player.stamina = Math.min(100, player.stamina + 14 * dt);
       }
 
-      // Compute downhill velocity
+      // Compute smooth downhill velocity directly from continuous carve angle
       const distM = getDistMeters();
       const slopeMult = 1 + Math.min(0.18, distM / 12000);
-      const stance = STANCES[String(player.angleIndex)];
-      let targetVx = stance.vx * slopeMult;
-      let targetVy = stance.vy * slopeMult;
+      const absS = Math.abs(player.steer);
+      let targetVx = (player.braking ? player.steer * BRAKE_MAX_VX : player.steer * CARVE_MAX_VX) * slopeMult;
+      let targetVy = (player.braking ? BRAKE_VY : STRAIGHT_VY - absS * CARVE_VY_DROP) * slopeMult;
 
       if (player.tucking) {
         targetVy += 190;
-        targetVx *= 0.85;
+        targetVx *= 0.9;
       }
       if (player.iceBoostTimer > 0) {
         targetVy += 145;
@@ -793,8 +847,8 @@
         targetVy += 80;
       }
 
-      // Smooth response (slightly slicker on ice)
-      const accel = player.iceBoostTimer > 0 ? 5.5 : 12.5;
+      // Crisp, consistent response (slightly slicker on glacial ice)
+      const accel = player.iceBoostTimer > 0 ? 7.5 : 14;
       player.vx += (targetVx - player.vx) * Math.min(1, accel * dt);
       player.vy += (targetVy - player.vy) * Math.min(1, accel * dt);
 
@@ -867,7 +921,7 @@
 
     // Camera smoothly tracks Oliver with forward downhill view
     camera.x += (player.x - camera.x) * Math.min(1, 10 * dt);
-    camera.y = player.y - 195;
+    camera.y = player.y - getCameraLeadY();
 
     // Zone transition banners
     const distM = getDistMeters();
@@ -1087,7 +1141,7 @@
       }
 
       // Did Oliver temporarily outrun this Yeti wave?
-      if (player.y - yeti.y > 620) {
+      if (player.y - yeti.y > Math.max(620, getCameraLeadY() + 340)) {
         yeti.active = false;
         player.yetisEscaped++;
         player.score += 1000;
@@ -1224,33 +1278,34 @@
     const elevM = getElevationMeters(distM);
     const zone = getZoneInfo(distM);
     const speedKmh = Math.round(Math.hypot(player.vx, player.vy) * 0.145);
+    const topY = hudTopOffset;
 
     // Top-left Zone & Altitude Pill
     ctx.save();
     ctx.fillStyle = "rgba(15, 29, 48, 0.84)";
     ctx.strokeStyle = yeti.active ? "#ef4444" : "rgba(103, 232, 249, 0.45)";
     ctx.lineWidth = 2;
-    drawRoundRect(14, 14, 248, 66, 10);
+    drawRoundRect(14, topY, 248, 66, 10);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = zone.color;
     ctx.font = "bold 12px ui-monospace, Menlo, monospace";
     ctx.textAlign = "left";
-    ctx.fillText(zone.name, 26, 34);
+    ctx.fillText(zone.name, 26, topY + 20);
 
     ctx.fillStyle = "#e2f0ff";
     ctx.font = "bold 11px ui-monospace, Menlo, monospace";
     const elevText = distM >= 2000 ? "OUT OF BOUNDS" : `ALTITUDE: ${elevM} m`;
-    ctx.fillText(`${elevText}  •  GATES: ${player.gatesCleared}`, 26, 52);
+    ctx.fillText(`${elevText}  •  GATES: ${player.gatesCleared}`, 26, topY + 38);
 
     // Tuck Stamina Bar
     ctx.fillStyle = "#94a3b8";
     ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-    ctx.fillText("TUCK [F]", 26, 70);
+    ctx.fillText("TUCK [F]", 26, topY + 56);
 
     const barX = 86;
-    const barY = 61;
+    const barY = topY + 47;
     const barW = 162;
     const barH = 10;
     ctx.fillStyle = "#0b1626";
@@ -1268,7 +1323,7 @@
     ctx.fillStyle = "rgba(248, 251, 255, 0.92)";
     ctx.strokeStyle = "#1b365d";
     ctx.lineWidth = 2.5;
-    drawRoundRect(boxX, 14, boxW, 92, 8);
+    drawRoundRect(boxX, topY, boxW, 92, 8);
     ctx.fill();
     ctx.stroke();
 
@@ -1280,7 +1335,7 @@
       ["BEST:", `${bestRecord.dist} m`, "#475569"],
     ];
     rows.forEach(([label, val, col], idx) => {
-      const ry = 34 + idx * 20;
+      const ry = topY + 20 + idx * 20;
       ctx.fillStyle = "#475569";
       ctx.textAlign = "left";
       ctx.fillText(label, boxX + 12, ry);
@@ -1290,41 +1345,45 @@
     });
 
     // Yeti Proximity Radar Pill when Yeti is chasing!
+    const compactHud = W < 760;
     if (yeti.active && mode === "playing") {
       const d = Math.round(Math.hypot(player.x - yeti.x, player.y - yeti.y) / PIXELS_PER_METER);
       const pulse = 0.65 + Math.sin(time * 12) * 0.35;
+      const pillY = compactHud ? topY + 100 : topY;
       ctx.fillStyle = `rgba(185, 28, 28, ${0.85 * pulse + 0.15})`;
       ctx.strokeStyle = "#ffd166";
       ctx.lineWidth = 2;
-      drawRoundRect(W * 0.5 - 118, 14, 236, 32, 16);
+      drawRoundRect(W * 0.5 - 118, pillY, 236, 32, 16);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#ffffff";
       ctx.font = "bold 13px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`👹 YETI BEHIND: ${d} m!`, W * 0.5, 34);
+      ctx.fillText(`👹 YETI BEHIND: ${d} m!`, W * 0.5, pillY + 20);
     }
 
     // Center Milestone / Warning Banner
     if (banner.timer > 0 && mode === "playing") {
       const alpha = Math.min(1, banner.timer * 1.6);
+      const bw = Math.min(460, W - 28);
+      const bannerY = compactHud ? (yeti.active ? topY + 140 : topY + 102) : topY + 46;
       ctx.globalAlpha = alpha;
       ctx.fillStyle = banner.danger ? "rgba(153, 27, 27, 0.92)" : "rgba(15, 29, 48, 0.88)";
       ctx.strokeStyle = banner.danger ? "#ffd166" : "#67e8f9";
       ctx.lineWidth = 2.5;
-      drawRoundRect(W * 0.5 - 230, 62, 460, 56, 12);
+      drawRoundRect(W * 0.5 - bw * 0.5, bannerY, bw, 56, 12);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = banner.danger ? "#ffd166" : "#ffffff";
       ctx.font = "bold 15px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(banner.text, W * 0.5, 84);
+      ctx.fillText(banner.text, W * 0.5, bannerY + 22);
       if (banner.sub) {
         ctx.fillStyle = "#e0f2fe";
         ctx.font = "bold 11px ui-monospace, Menlo, monospace";
-        ctx.fillText(banner.sub, W * 0.5, 104);
+        ctx.fillText(banner.sub, W * 0.5, bannerY + 42);
       }
       ctx.globalAlpha = 1;
     }
@@ -1338,10 +1397,10 @@
     ctx.fillRect(0, 0, W, H);
 
     // Card
-    const cw = 520;
+    const cw = Math.min(520, W - 28);
     const ch = 365;
     const cx = (W - cw) * 0.5;
-    const cy = (H - ch) * 0.5;
+    const cy = Math.max(10, Math.min(H - ch - 10, Math.max(hudTopOffset + 8, (H - ch) * 0.5)));
 
     ctx.fillStyle = "rgba(16, 33, 56, 0.94)";
     ctx.strokeStyle = "#67e8f9";
@@ -1403,10 +1462,11 @@
     ctx.fillStyle = "rgba(11, 22, 38, 0.58)";
     ctx.fillRect(0, 0, W, H);
 
+    const cw = Math.min(340, W - 28);
     ctx.fillStyle = "rgba(16, 33, 56, 0.94)";
     ctx.strokeStyle = "#67e8f9";
     ctx.lineWidth = 3;
-    drawRoundRect(W * 0.5 - 170, H * 0.5 - 78, 340, 156, 16);
+    drawRoundRect(W * 0.5 - cw * 0.5, H * 0.5 - 78, cw, 156, 16);
     ctx.fill();
     ctx.stroke();
 
@@ -1429,11 +1489,14 @@
 
     const distM = getDistMeters();
     ctx.save();
-    // Keep top area clear so you can watch the Yeti's happy dance right on the slope!
-    const cw = 480;
+    // Keep top area clear so you can watch the Yeti's happy dance right on the slope,
+    // and keep bottom clear of desktop controls pill / mobile touch buttons!
+    const cw = Math.min(480, W - 28);
     const ch = 258;
     const cx = (W - cw) * 0.5;
-    const cy = H - ch - 26;
+    const isTouchLayout = window.matchMedia("(hover: none) and (pointer: coarse), (max-width: 780px)").matches;
+    const bottomPad = Math.round((isTouchLayout ? 80 : 48) / viewScale);
+    const cy = Math.max(hudTopOffset + 8, Math.min(H - ch - 12, H - ch - bottomPad));
 
     ctx.fillStyle = "rgba(15, 29, 48, 0.93)";
     ctx.strokeStyle = "#ef4444";
@@ -1459,13 +1522,15 @@
       ["YETIS OUTRUN", `${player.yetisEscaped}`, "#f97316"],
     ];
 
+    const boxGap = 16;
+    const statW = (cw - 56 - boxGap) * 0.5;
     stats.forEach(([lbl, val, col], idx) => {
       const colIdx = idx % 2;
       const rowIdx = Math.floor(idx / 2);
-      const bx = cx + 28 + colIdx * 222;
+      const bx = cx + 28 + colIdx * (statW + boxGap);
       const by = cy + 76 + rowIdx * 52;
       ctx.fillStyle = "rgba(255,255,255,0.06)";
-      drawRoundRect(bx, by, 202, 42, 8);
+      drawRoundRect(bx, by, statW, 42, 8);
       ctx.fill();
 
       ctx.textAlign = "left";
@@ -1493,6 +1558,7 @@
   }
 
   function render() {
+    ctx.setTransform(dpr * viewScale, 0, 0, dpr * viewScale, 0, 0);
     ctx.save();
     if (shakeTimer > 0) {
       const sx = (Math.random() - 0.5) * shakeAmp * 2;
@@ -1704,28 +1770,22 @@
     }
 
     if (code === "ArrowLeft" || code === "KeyA") {
-      if (!keys.left && mode === "playing") {
-        steerStep(-1);
-        steerRepeatTimer = 0.14;
-      }
+      if (!keys.left) lastSteerDir = -1;
       keys.left = true;
       pointerSteerActive = false;
+      activePointerId = null;
     }
     if (code === "ArrowRight" || code === "KeyD") {
-      if (!keys.right && mode === "playing") {
-        steerStep(1);
-        steerRepeatTimer = 0.14;
-      }
+      if (!keys.right) lastSteerDir = 1;
       keys.right = true;
       pointerSteerActive = false;
+      activePointerId = null;
     }
     if (code === "ArrowDown" || code === "KeyS") {
       keys.down = true;
-      pointerSteerActive = false;
     }
     if (code === "ArrowUp" || code === "KeyW") {
       keys.up = true;
-      pointerSteerActive = false;
     }
     if (code === "KeyF" || code === "ShiftLeft" || code === "ShiftRight") {
       keys.boost = true;
@@ -1734,8 +1794,14 @@
 
   window.addEventListener("keyup", (e) => {
     const code = e.code;
-    if (code === "ArrowLeft" || code === "KeyA") keys.left = false;
-    if (code === "ArrowRight" || code === "KeyD") keys.right = false;
+    if (code === "ArrowLeft" || code === "KeyA") {
+      keys.left = false;
+      if (keys.right) lastSteerDir = 1;
+    }
+    if (code === "ArrowRight" || code === "KeyD") {
+      keys.right = false;
+      if (keys.left) lastSteerDir = -1;
+    }
     if (code === "ArrowDown" || code === "KeyS") keys.down = false;
     if (code === "ArrowUp" || code === "KeyW") keys.up = false;
     if (code === "KeyF" || code === "ShiftLeft" || code === "ShiftRight") keys.boost = false;
@@ -1749,10 +1815,12 @@
     keys.down = false;
     keys.boost = false;
     keys.jumpHeld = false;
+    lastSteerDir = 0;
     pointerSteerActive = false;
+    activePointerId = null;
   });
 
-  // Canvas pointer click/drag steering (classic SkiFree mouse feel + smooth mobile drag!)
+  // Canvas pointer click/drag steering (smooth proportional drag + multi-touch safe)
   function toCanvasCoords(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -1780,25 +1848,71 @@
       pointerCanvasX = pt.x;
       pointerCanvasY = pt.y;
       pointerSteerActive = true;
+      activePointerId = e.pointerId;
       try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     }
   });
 
   canvas.addEventListener("pointermove", (e) => {
     if (!pointerSteerActive || mode !== "playing") return;
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
     const pt = toCanvasCoords(e.clientX, e.clientY);
     pointerCanvasX = pt.x;
     pointerCanvasY = pt.y;
   });
 
-  canvas.addEventListener("pointerup", () => {
+  const endCanvasPointer = (e) => {
+    if (activePointerId !== null && e.pointerId !== activePointerId) return;
     pointerSteerActive = false;
-  });
-  canvas.addEventListener("pointercancel", () => {
-    pointerSteerActive = false;
-  });
+    activePointerId = null;
+  };
+  canvas.addEventListener("pointerup", endCanvasPointer);
+  canvas.addEventListener("pointercancel", endCanvasPointer);
+  canvas.addEventListener("lostpointercapture", endCanvasPointer);
 
   // Header buttons
+  if (fullscreenBtn) {
+    const canFullscreen = Boolean(
+      document.fullscreenEnabled ||
+        document.webkitFullscreenEnabled ||
+        document.documentElement.requestFullscreen ||
+        document.documentElement.webkitRequestFullscreen
+    );
+    if (!canFullscreen) {
+      fullscreenBtn.hidden = true;
+    } else {
+      const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+      const syncFullscreenBtn = () => {
+        const active = Boolean(getFullscreenEl());
+        fullscreenBtn.textContent = active ? "EXIT" : "FULL";
+        fullscreenBtn.setAttribute("aria-label", active ? "Exit Fullscreen" : "Enter Fullscreen");
+      };
+      fullscreenBtn.addEventListener("click", () => {
+        try {
+          if (getFullscreenEl()) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+          } else {
+            const req =
+              document.documentElement.requestFullscreen ||
+              document.documentElement.webkitRequestFullscreen;
+            if (req) Promise.resolve(req.call(document.documentElement)).catch(() => {});
+          }
+        } catch (_) {}
+        fullscreenBtn.blur();
+      });
+      document.addEventListener("fullscreenchange", () => {
+        syncFullscreenBtn();
+        resizeCanvas();
+      });
+      document.addEventListener("webkitfullscreenchange", () => {
+        syncFullscreenBtn();
+        resizeCanvas();
+      });
+      syncFullscreenBtn();
+    }
+  }
+
   muteBtn.addEventListener("click", () => {
     const muted = SFX.toggleMute();
     muteBtn.textContent = muted ? "SFX: OFF" : "SFX: ON";
@@ -1810,45 +1924,57 @@
     pauseBtn.blur();
   });
 
-  // Mobile Touch Buttons
+  // Mobile Touch Buttons (pointer-captured & multi-touch safe)
   if (touchControls) {
     const btns = touchControls.querySelectorAll(".touch-btn");
     btns.forEach((btn) => {
       const k = btn.dataset.key;
+      let btnPointerId = null;
       const onDown = (e) => {
         e.preventDefault();
+        e.stopPropagation();
         SFX.init();
+        btnPointerId = e.pointerId;
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
         btn.classList.add("pressed");
         if (k === "jump") {
           handleJumpOrTrick();
         } else {
-          pointerSteerActive = false;
-          if (k === "left" && !keys.left && mode === "playing") {
-            steerStep(-1);
-            steerRepeatTimer = 0.14;
-          }
-          if (k === "right" && !keys.right && mode === "playing") {
-            steerStep(1);
-            steerRepeatTimer = 0.14;
+          if (k === "left" || k === "right") {
+            lastSteerDir = k === "left" ? -1 : 1;
+            pointerSteerActive = false;
+            activePointerId = null;
           }
           keys[k] = true;
         }
       };
       const onUp = (e) => {
+        if (btnPointerId !== null && e.pointerId !== btnPointerId) return;
         e.preventDefault();
+        btnPointerId = null;
         btn.classList.remove("pressed");
         if (k !== "jump") {
           keys[k] = false;
+          if (k === "left" && keys.right) lastSteerDir = 1;
+          if (k === "right" && keys.left) lastSteerDir = -1;
         }
       };
       btn.addEventListener("pointerdown", onDown);
       btn.addEventListener("pointerup", onUp);
       btn.addEventListener("pointercancel", onUp);
-      btn.addEventListener("pointerleave", onUp);
+      btn.addEventListener("lostpointercapture", onUp);
     });
   }
 
+  // Responsive full-screen viewport listeners
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("orientationchange", resizeCanvas);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resizeCanvas);
+  }
+
   // Boot & Main Loop
+  resizeCanvas();
   resetRun(false);
   mode = "title";
 

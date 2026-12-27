@@ -13,6 +13,7 @@
       <a class="back-btn" href="../" title="Back to Arcade">&larr; Arcade</a>
       <div class="title-chip">OLIVER'S SKEIKAMPEN SKI</div>
       <div class="top-actions">
+        <button id="fullscreen-btn" class="icon-btn" type="button" aria-label="Toggle Fullscreen" title="Toggle Fullscreen">FULL</button>
         <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">SFX: ON</button>
         <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P)">PAUSE</button>
       </div>
@@ -25,7 +26,6 @@
       <div class="touch-controls" id="touch-controls" aria-label="Touch Controls">
         <div class="touch-left">
           <button type="button" class="touch-btn" data-key="left" aria-label="Carve Left">&larr;</button>
-          <button type="button" class="touch-btn" data-key="down" aria-label="Ski Straight">&darr;</button>
           <button type="button" class="touch-btn" data-key="right" aria-label="Carve Right">&rarr;</button>
         </div>
         <div class="touch-right">
@@ -36,8 +36,8 @@
     </main>
 
     <footer class="controls-bar">
-      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> Carve</span>
-      <span><kbd>&darr;</kbd>/<kbd>S</kbd> Straight &middot; <kbd>&uarr;</kbd>/<kbd>W</kbd> Brake</span>
+      <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> or <kbd>A</kbd><kbd>D</kbd> Carve (Auto-Centers)</span>
+      <span><kbd>&uarr;</kbd>/<kbd>W</kbd> Brake &middot; <kbd>&darr;</kbd>/<kbd>S</kbd> Center</span>
       <span><kbd>Space</kbd> Hop &amp; Air Tricks</span>
       <span><kbd>F</kbd>/<kbd>Shift</kbd> Fast Tuck (Outrun Yeti!)</span>
       <span><kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>
