@@ -48,8 +48,11 @@
       freq: 0,
       rawFreq: 0,
       midi: 0,
+      rawMidi: 0,
       noteName: "",
       clarity: 0,
+      pitchedFrame: false,
+      articulated: false,
       pitchHistory: [],
       holdFrames: 0,
     },
@@ -210,12 +213,16 @@
       this.sleighbell(0.12, 0.028);
     },
 
-    // Count-in tick before singing starts
-    countIn(finalBeat = false) {
+    // Count-in tick & musical key/starting-note cue before singing starts
+    countIn(finalBeat = false, cueFreq = 0, rootBassFreq = 0) {
       this.init();
-      const f = finalBeat ? 880 : 587.33;
-      this.tone(f, 0.09, "triangle", 0.065);
+      const f = cueFreq > 0 ? cueFreq : finalBeat ? 880 : 587.33;
+      this.tone(f, finalBeat ? 0.24 : 0.14, "triangle", finalBeat ? 0.078 : 0.06);
+      if (rootBassFreq > 0) {
+        this.tone(rootBassFreq, 0.22, "sine", 0.042);
+      }
       if (finalBeat) {
+        this.tone(f * 2, 0.14, "sine", 0.02);
         this.sleighbell(0, 0.03);
       }
     },
@@ -598,8 +605,11 @@
       m.freq = 0;
       m.rawFreq = 0;
       m.midi = 0;
+      m.rawMidi = 0;
       m.noteName = "";
       m.clarity = 0;
+      m.pitchedFrame = false;
+      m.articulated = false;
       m.pitchHistory = [];
       m.holdFrames = 0;
     },
@@ -616,6 +626,8 @@
     updateMic() {
       const m = this.mic;
       m.onset = false;
+      m.pitchedFrame = false;
+      m.articulated = false;
       if (m.status !== "listening" || !m.analyser || !this.ctx) {
         m.voiceActive = false;
         m.level *= 0.85;
@@ -676,6 +688,9 @@
       m.onset =
         (!wasActive && isVoiced) ||
         (isVoiced && rms > m.prevRms * 1.42 && rms - m.prevRms > 0.008);
+      m.articulated =
+        m.onset ||
+        (isVoiced && rms > m.prevRms * 1.24 && rms - m.prevRms > 0.0045);
       m.prevRms = m.prevRms * 0.6 + rms * 0.4;
       m.voiceActive = isVoiced;
 
@@ -723,7 +738,7 @@
       }
 
       if (bestTau < 0) {
-        let minVal = 0.34;
+        let minVal = 0.28;
         for (let tau = minTau; tau < maxTau; tau++) {
           if (yin[tau] < minVal) {
             minVal = yin[tau];
@@ -745,6 +760,7 @@
 
         if (detectedHz >= 72 && detectedHz <= 1100) {
           const rawMidi = 69 + 12 * Math.log2(detectedHz / 440);
+          m.rawMidi = rawMidi;
           const hist = m.pitchHistory;
           hist.push(rawMidi);
           if (hist.length > 3) hist.shift();
@@ -757,16 +773,17 @@
             medMidi = a > b ? (b > c ? b : a > c ? c : a) : a > c ? a : b > c ? c : b;
           }
 
-          if (m.midi <= 0 || Math.abs(medMidi - m.midi) > 2.6) {
+          if (m.midi <= 0 || Math.abs(medMidi - m.midi) > 1.35) {
             m.midi = medMidi;
           } else {
-            m.midi += (medMidi - m.midi) * 0.45;
+            m.midi += (medMidi - m.midi) * 0.6;
           }
           m.freq = 440 * Math.pow(2, (m.midi - 69) / 12);
           m.rawFreq = detectedHz;
           m.clarity = clarity;
+          m.pitchedFrame = clarity >= 0.45;
           m.noteName = midiToNoteName(Math.round(m.midi));
-          m.holdFrames = 4;
+          m.holdFrames = 3;
         }
       } else if (m.holdFrames > 0) {
         m.holdFrames--;

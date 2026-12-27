@@ -204,10 +204,8 @@
     laneFlashes: [0, 0, 0, 0],
     bellHitBoxes: [],
     carolActionBoxes: [],
-    prevTargetMidi: null,
-    prevSungMidi: null,
-    keyOffsetSemi: 0,
-    keyOffsetWeight: 0,
+    lastResolvedMidi: null,
+    articulatedSincePrev: true,
     voiceLatchUntil: -99,
     orbX: 0.5,
     pitchHint: "",
@@ -754,10 +752,14 @@
       ...n,
       status: "pending",
       hitTimeOffset: 0,
-      bestMicQuality: null,
       voicedFrames: 0,
+      perfectFrames: 0,
+      goodFrames: 0,
       offKeyFrames: 0,
-      _candidateMidi: 0,
+      semiWeightedSum: 0,
+      claritySum: 0,
+      firstInTuneAbsDt: Infinity,
+      articulated: false,
     }));
     carolSession.streak = 0;
     carolSession.maxStreak = 0;
@@ -775,10 +777,8 @@
     carolSession.occupantMood = "idle";
     carolSession.laneFlashes = [0, 0, 0, 0];
     carolSession.carolActionBoxes = [];
-    carolSession.prevTargetMidi = null;
-    carolSession.prevSungMidi = null;
-    carolSession.keyOffsetSemi = 0;
-    carolSession.keyOffsetWeight = 0;
+    carolSession.lastResolvedMidi = null;
+    carolSession.articulatedSincePrev = true;
     carolSession.voiceLatchUntil = -99;
     carolSession.orbX = 0.5;
     carolSession.pitchHint = "";
@@ -799,6 +799,7 @@
 
   function triggerCarolLane(laneIndex) {
     if (mode !== "carol") return;
+    if (currentSingMode !== "buttons" && SFX.mic && SFX.mic.status === "listening") return;
     if (carolSession.phase !== "singing" && carolSession.phase !== "countdown") return;
     if (laneIndex < 0 || laneIndex > 3) return;
 
@@ -859,6 +860,8 @@
     carolSession.lastJudgment = T()[labelKey] || labelKey;
     carolSession.lastJudgmentTimer = 0.85;
 
+    const warmthMult = player.warmth >= 0.75 ? 1.1 : 1.0;
+
     if (quality === "perfect") {
       carolSession.perfectCount++;
       carolSession.streak++;
@@ -866,7 +869,7 @@
         carolSession.maxStreak = carolSession.streak;
       }
       carolSession.harmonyUnits += 1.0;
-      const pts = 150 + Math.min(10, carolSession.streak) * 15;
+      const pts = Math.round((150 + Math.min(12, carolSession.streak) * 15) * warmthMult);
       carolSession.songScore += pts;
       carolSession.lastJudgmentColor = "#fde047";
       carolSession.occupantMood = carolSession.streak >= 4 ? "ecstatic" : "happy";
@@ -878,8 +881,8 @@
       if (carolSession.streak > carolSession.maxStreak) {
         carolSession.maxStreak = carolSession.streak;
       }
-      carolSession.harmonyUnits += 0.78;
-      const pts = 100 + Math.min(8, carolSession.streak) * 8;
+      carolSession.harmonyUnits += 0.65;
+      const pts = Math.round((95 + Math.min(8, carolSession.streak) * 8) * warmthMult);
       carolSession.songScore += pts;
       carolSession.lastJudgmentColor = "#4ade80";
       carolSession.occupantMood = "happy";
@@ -893,13 +896,9 @@
     }
 
     const total = Math.max(1, carolSession.notes.length);
-    const warmthBonus = player.warmth >= 0.75 ? 0.04 : 0;
     carolSession.harmonyPct = Math.min(
       100,
-      Math.round(
-        (carolSession.harmonyUnits / total + (carolSession.harmonyUnits > 0 ? warmthBonus : 0)) *
-          100
-      )
+      Math.round((carolSession.harmonyUnits / total) * 100)
     );
   }
 
@@ -909,14 +908,13 @@
     prog.attempts++;
 
     const total = Math.max(1, carolSession.notes.length);
-    const warmthBonus = player.warmth >= 0.75 && carolSession.harmonyUnits > 0 ? 0.04 : 0;
-    const pct = Math.min(100, Math.round((carolSession.harmonyUnits / total + warmthBonus) * 100));
+    const pct = Math.min(100, Math.round((carolSession.harmonyUnits / total) * 100));
     carolSession.harmonyPct = pct;
 
     let stars = 0;
-    if (pct >= 88) stars = 3;
-    else if (pct >= 68) stars = 2;
-    else if (pct >= 50) stars = 1;
+    if (pct >= 90) stars = 3;
+    else if (pct >= 78) stars = 2;
+    else if (pct >= 60) stars = 1;
 
     carolSession.earnedStars = stars;
     carolSession.wonNewGift = prog.stars === 0 && stars > 0;
@@ -1247,6 +1245,13 @@
     camera.y += (player.y - 18 - camera.y) * Math.min(1, dt * 7.5);
   }
 
+  const KARAOKE_PERFECT_SEMI = 0.75;
+  const KARAOKE_GOOD_SEMI = 1.28;
+  const KARAOKE_MIN_CLARITY = 0.54;
+  const KARAOKE_EARLY_SEC = 0.13;
+  const KARAOKE_LATE_SEC = 0.20;
+  const KARAOKE_PERFECT_TIMING = 0.11;
+
   // Octave-independent signed semitone distance in [-6, +6]
   function foldedSemitoneDiff(sungMidi, targetMidi) {
     let d = (sungMidi - targetMidi) % 12;
@@ -1255,22 +1260,88 @@
     return d;
   }
 
-  function updateSingerKey(note, sungMidi) {
-    if (!Number.isFinite(sungMidi) || sungMidi <= 0) return;
-    const rawOffset = foldedSemitoneDiff(sungMidi, note.midi);
-    if (carolSession.keyOffsetWeight === 0) {
-      carolSession.keyOffsetSemi = rawOffset;
-      carolSession.keyOffsetWeight = 1;
-    } else {
-      const delta = foldedSemitoneDiff(rawOffset, carolSession.keyOffsetSemi);
-      carolSession.keyOffsetSemi = foldedSemitoneDiff(
-        carolSession.keyOffsetSemi + delta * 0.28,
-        0
-      );
-      carolSession.keyOffsetWeight++;
+  function getKaraokeLateLimit(note) {
+    const nextNote = carolSession.notes[note.index + 1];
+    if (!nextNote) return KARAOKE_LATE_SEC;
+    return Math.min(KARAOKE_LATE_SEC, Math.max(0.105, (nextNote.time - note.time) * 0.56));
+  }
+
+  function tryResolveKaraokeNote(note, dtNote, forceExpire) {
+    if (note.status !== "pending") return false;
+    const inTuneFrames = note.perfectFrames + note.goodFrames;
+
+    // Immediate off-key fail if sustaining a clearly wrong pitch past the beat
+    if (!forceExpire && dtNote >= 0.08 && note.offKeyFrames >= 6 && inTuneFrames === 0) {
+      note.status = "miss";
+      carolSession.voiceLatchUntil = note.time + 0.12;
+      carolSession.articulatedSincePrev = false;
+      registerNoteOutcome(note, "miss", "judgeOffKey");
+      return true;
     }
-    carolSession.prevTargetMidi = note.midi;
-    carolSession.prevSungMidi = sungMidi;
+
+    const minFrames = forceExpire
+      ? note.dur < 0.28
+        ? 2
+        : 4
+      : note.dur < 0.28
+      ? 3
+      : note.dur < 0.65
+      ? 4
+      : 6;
+
+    if (inTuneFrames < minFrames) {
+      if (forceExpire) {
+        note.status = "miss";
+        const missKey = note.offKeyFrames >= 2 ? "judgeOffKey" : "judgeMiss";
+        registerNoteOutcome(note, "miss", missKey);
+        return true;
+      }
+      return false;
+    }
+
+    const minEvalDt = note.dur >= 0.65 ? 0.085 : 0.05;
+    if (!forceExpire && dtNote < minEvalDt) {
+      return false;
+    }
+
+    if (!forceExpire && note.offKeyFrames > Math.floor(inTuneFrames * 0.6)) {
+      return false;
+    }
+
+    const meanAbsSemi =
+      note.claritySum > 0 ? Math.abs(note.semiWeightedSum / note.claritySum) : 99;
+
+    if (inTuneFrames <= note.offKeyFrames || meanAbsSemi > KARAOKE_GOOD_SEMI) {
+      if (forceExpire) {
+        note.status = "miss";
+        registerNoteOutcome(note, "miss", "judgeOffKey");
+        return true;
+      }
+      return false;
+    }
+
+    const prevNote = note.index > 0 ? carolSession.notes[note.index - 1] : null;
+    const samePitchAsPrev = Boolean(
+      prevNote && Math.abs(prevNote.midi - note.midi) < 0.1 && prevNote.status !== "miss"
+    );
+    const lackedArticulation = samePitchAsPrev && !note.articulated;
+
+    const isPerfect =
+      meanAbsSemi <= KARAOKE_PERFECT_SEMI &&
+      note.perfectFrames >= note.goodFrames &&
+      note.offKeyFrames <= Math.floor(inTuneFrames * 0.3) &&
+      note.firstInTuneAbsDt <= KARAOKE_PERFECT_TIMING &&
+      !lackedArticulation;
+
+    const quality = isPerfect ? "perfect" : "good";
+    note.status = quality;
+    carolSession.laneFlashes[note.lane] = 1.0;
+    carolSession.voiceLatchUntil =
+      note.time + Math.min(0.15, Math.max(0.075, note.dur * 0.38));
+    carolSession.articulatedSincePrev = false;
+    carolSession.lastResolvedMidi = note.midi;
+    registerNoteOutcome(note, quality, isPerfect ? "judgePerfect" : "judgeGood");
+    return true;
   }
 
   function evaluateMicSinging() {
@@ -1287,10 +1358,20 @@
       }
     } else {
       carolSession.pitchHint = "";
+      carolSession.articulatedSincePrev = true;
     }
 
     if (mic.onset) {
       carolSession.voiceLatchUntil = -99;
+    }
+    if (mic.articulated || !mic.pitchedFrame) {
+      carolSession.articulatedSincePrev = true;
+    } else if (
+      mic.pitchedFrame &&
+      carolSession.lastResolvedMidi !== null &&
+      Math.abs(foldedSemitoneDiff(mic.midi, carolSession.lastResolvedMidi)) >= 1.2
+    ) {
+      carolSession.articulatedSincePrev = true;
     }
 
     // Update live vocal orb position (0..1 across the 4-lane highway)
@@ -1309,12 +1390,11 @@
       if (currentSingMode === "karaoke" && focusNote && focusNote.time - tNow <= 1.6) {
         const laneCenterNorm = (focusNote.lane + 0.5) / 4;
         const rawDiff = foldedSemitoneDiff(mic.midi, focusNote.midi);
-        const adjDiff =
-          carolSession.keyOffsetWeight > 0
-            ? foldedSemitoneDiff(mic.midi - carolSession.keyOffsetSemi, focusNote.midi)
-            : rawDiff;
-        const bestSigned = Math.abs(rawDiff) <= Math.abs(adjDiff) ? rawDiff : adjDiff;
-        targetNorm = Math.max(0.06, Math.min(0.94, laneCenterNorm + bestSigned * 0.068));
+        targetNorm = Math.max(0.06, Math.min(0.94, laneCenterNorm + rawDiff * 0.09));
+        if (focusNote.time - tNow <= 0.65 && mic.pitchedFrame && mic.clarity >= KARAOKE_MIN_CLARITY) {
+          carolSession.pitchHint =
+            Math.abs(rawDiff) <= 0.8 ? "on" : rawDiff < 0 ? "low" : "high";
+        }
       } else {
         const chromaNorm = (((mic.midi - 48) % 12) + 12) % 12 / 12;
         targetNorm = 0.08 + chromaNorm * 0.84;
@@ -1322,22 +1402,23 @@
       carolSession.orbX += (targetNorm - carolSession.orbX) * 0.36;
     }
 
-    if (carolSession.phase !== "singing" && !(carolSession.phase === "countdown" && tNow >= -0.17)) {
+    if (
+      carolSession.phase !== "singing" &&
+      !(carolSession.phase === "countdown" && tNow >= -0.17)
+    ) {
       return;
     }
     if (!focusNote) return;
 
     const dtNote = tNow - focusNote.time;
-    if (dtNote < -0.17 || dtNote > 0.28) {
-      return;
-    }
 
     // Voice-Beat Mode: rhythm-only vocal detection (any pitch works!)
     if (currentSingMode === "voice") {
+      if (dtNote < -0.17 || dtNote > 0.26) return;
       const canTrigger =
         mic.onset || (mic.voiceActive && dtNote >= -0.05 && tNow >= carolSession.voiceLatchUntil);
       if (canTrigger) {
-        const quality = Math.abs(dtNote) <= 0.145 ? "perfect" : "good";
+        const quality = Math.abs(dtNote) <= 0.135 ? "perfect" : "good";
         focusNote.status = quality;
         carolSession.laneFlashes[focusNote.lane] = 1.0;
         carolSession.voiceLatchUntil =
@@ -1351,81 +1432,53 @@
       return;
     }
 
-    // Karaoke Mode (default): Pitch + Rhythm with octave-folding & adaptive key/interval forgiveness
+    // Karaoke Mode: Strict Concert-Key Pitch (octave-folded) + Sustained Stability + Rhythm
+    const lateLimit = getKaraokeLateLimit(focusNote);
+    if (dtNote < -KARAOKE_EARLY_SEC || dtNote > lateLimit) {
+      return;
+    }
+
     if (mic.voiceActive && tNow >= carolSession.voiceLatchUntil) {
-      if (mic.freq > 0 && mic.clarity >= 0.35) {
-        const rawDiff = foldedSemitoneDiff(mic.midi, focusNote.midi);
-        const adjDiff =
-          carolSession.keyOffsetWeight > 0
-            ? foldedSemitoneDiff(mic.midi - carolSession.keyOffsetSemi, focusNote.midi)
-            : rawDiff;
-        const bestSigned = Math.abs(rawDiff) <= Math.abs(adjDiff) ? rawDiff : adjDiff;
-        const absSemi = Math.abs(bestSigned);
+      if (mic.pitchedFrame && mic.freq > 0 && mic.clarity >= KARAOKE_MIN_CLARITY) {
+        const signedSemi = foldedSemitoneDiff(mic.midi, focusNote.midi);
+        const absSemi = Math.abs(signedSemi);
 
-        let relAbs = 99;
-        if (carolSession.prevTargetMidi !== null && carolSession.prevSungMidi !== null) {
-          const expStep = foldedSemitoneDiff(focusNote.midi, carolSession.prevTargetMidi);
-          const actStep = foldedSemitoneDiff(mic.midi, carolSession.prevSungMidi);
-          relAbs = Math.abs(foldedSemitoneDiff(actStep, expStep));
-        }
+        carolSession.pitchHint =
+          absSemi <= 0.8 ? "on" : signedSemi < 0 ? "low" : "high";
 
-        const effSemi = Math.min(absSemi, relAbs + 0.25);
-        if (effSemi <= 1.95) {
-          carolSession.pitchHint = "on";
-        } else {
-          carolSession.pitchHint = bestSigned < 0 ? "low" : "high";
-        }
-
-        if (effSemi <= 1.95) {
-          if (Math.abs(dtNote) <= 0.175) {
-            focusNote.status = "perfect";
-            carolSession.laneFlashes[focusNote.lane] = 1.0;
-            carolSession.voiceLatchUntil =
-              focusNote.time + Math.min(0.17, Math.max(0.08, focusNote.dur * 0.42));
-            updateSingerKey(focusNote, mic.midi);
-            registerNoteOutcome(focusNote, "perfect", "judgePerfect");
-            return;
+        if (absSemi <= KARAOKE_GOOD_SEMI) {
+          if (absSemi <= KARAOKE_PERFECT_SEMI) {
+            focusNote.perfectFrames++;
+          } else {
+            focusNote.goodFrames++;
           }
-          focusNote.bestMicQuality = "perfect";
-          focusNote._candidateMidi = mic.midi;
-        } else if (effSemi <= 3.35) {
-          if (focusNote.bestMicQuality !== "perfect") {
-            focusNote.bestMicQuality = "good";
-            focusNote._candidateMidi = mic.midi;
+          focusNote.semiWeightedSum += signedSemi * mic.clarity;
+          focusNote.claritySum += mic.clarity;
+          if (carolSession.articulatedSincePrev) {
+            focusNote.articulated = true;
           }
-        } else if (
-          carolSession.keyOffsetWeight === 0 &&
-          focusNote.index === 0 &&
-          mic.clarity >= 0.56
-        ) {
-          // Seed singer's comfortable starting key on the very first note of the carol
-          focusNote.bestMicQuality = "good";
-          focusNote._candidateMidi = mic.midi;
-          carolSession.pitchHint = "on";
+          if (focusNote.firstInTuneAbsDt === Infinity || mic.articulated) {
+            focusNote.firstInTuneAbsDt = Math.min(focusNote.firstInTuneAbsDt, Math.abs(dtNote));
+          }
         } else {
-          focusNote.offKeyFrames++;
+          // Do not penalize pre-beat holdover of the immediately preceding hit note
+          const prevNote =
+            focusNote.index > 0 ? carolSession.notes[focusNote.index - 1] : null;
+          const holdingPrevPreBeat =
+            dtNote < -0.02 &&
+            prevNote &&
+            prevNote.status !== "miss" &&
+            Math.abs(foldedSemitoneDiff(mic.midi, prevNote.midi)) <= KARAOKE_GOOD_SEMI;
+          if (!holdingPrevPreBeat) {
+            focusNote.offKeyFrames++;
+          }
         }
       } else {
         focusNote.voicedFrames++;
-        // Allow short half-beat passing syllables ("a", "Mer-", "Fa-", "la-") to land smoothly
-        if (focusNote.dur <= 0.36 && focusNote.voicedFrames >= 4 && !focusNote.bestMicQuality) {
-          focusNote.bestMicQuality = "good";
-          focusNote._candidateMidi = mic.midi;
-        }
       }
     }
 
-    if (focusNote.status === "pending" && focusNote.bestMicQuality && dtNote >= 0.085) {
-      const q = focusNote.bestMicQuality;
-      focusNote.status = q;
-      carolSession.laneFlashes[focusNote.lane] = 1.0;
-      carolSession.voiceLatchUntil =
-        focusNote.time + Math.min(0.17, Math.max(0.08, focusNote.dur * 0.42));
-      if (focusNote._candidateMidi > 0) {
-        updateSingerKey(focusNote, focusNote._candidateMidi);
-      }
-      registerNoteOutcome(focusNote, q, q === "perfect" ? "judgePerfect" : "judgeGood");
-    }
+    tryResolveKaraokeNote(focusNote, dtNote, false);
   }
 
   function updateCarolMode(dt) {
@@ -1459,7 +1512,8 @@
         carolSession.phaseTimer = 0;
         carolSession.countdownBeat = 3;
         carolSession.songTime = -carol.beatSec * 3;
-        SFX.countIn(false);
+        const tonicCue = carol.bassHz < 115 ? carol.bassHz * 4 : carol.bassHz * 2;
+        SFX.countIn(false, tonicCue, carol.bassHz);
       }
       return;
     }
@@ -1472,11 +1526,14 @@
       const beat1 = -carol.beatSec * 1;
       if (prevTime < beat2 && carolSession.songTime >= beat2) {
         carolSession.countdownBeat = 2;
-        SFX.countIn(false);
+        const fifthCue = carol.bassFifthHz < 115 ? carol.bassFifthHz * 4 : carol.bassFifthHz * 2;
+        SFX.countIn(false, fifthCue, carol.bassFifthHz);
       }
       if (prevTime < beat1 && carolSession.songTime >= beat1) {
         carolSession.countdownBeat = 1;
-        SFX.countIn(true);
+        const startFreq =
+          carol.notes && carol.notes.length > 0 ? carol.notes[0].freq : carol.bassHz * 2;
+        SFX.countIn(true, startFreq, carol.bassHz);
       }
       if (carolSession.songTime >= 0) {
         carolSession.phase = "singing";
@@ -1490,30 +1547,29 @@
 
       const beatTime = carolSession.nextBeatIndex * carol.beatSec;
       if (carolSession.songTime >= beatTime && beatTime <= carol.totalDuration - carol.beatSec) {
-        const isDownbeat = carolSession.nextBeatIndex % 2 === 0;
+        const isDownbeat = carolSession.nextBeatIndex % (carol.beatsPerBar || 2) === 0;
         SFX.accompanimentBeat(isDownbeat ? carol.bassHz : carol.bassFifthHz, isDownbeat);
         carolSession.nextBeatIndex++;
       }
 
       evaluateMicSinging();
 
-      const missWindow = currentSingMode !== "buttons" && SFX.mic.status === "listening" ? 0.28 : 0.25;
+      const karaokeLive = currentSingMode === "karaoke" && SFX.mic.status === "listening";
+      const voiceLive = currentSingMode === "voice" && SFX.mic.status === "listening";
+
       for (let i = 0; i < carolSession.notes.length; i++) {
         const n = carolSession.notes[i];
-        if (n.status === "pending" && carolSession.songTime > n.time + missWindow) {
-          if (n.bestMicQuality) {
-            const q = n.bestMicQuality;
-            n.status = q;
-            carolSession.laneFlashes[n.lane] = 1.0;
-            if (n._candidateMidi > 0) {
-              updateSingerKey(n, n._candidateMidi);
-            }
-            registerNoteOutcome(n, q, q === "perfect" ? "judgePerfect" : "judgeGood");
-          } else {
+        if (n.status !== "pending") continue;
+        if (karaokeLive) {
+          const lateLimit = getKaraokeLateLimit(n);
+          if (carolSession.songTime > n.time + lateLimit) {
+            tryResolveKaraokeNote(n, carolSession.songTime - n.time, true);
+          }
+        } else {
+          const missWindow = voiceLive ? 0.26 : 0.25;
+          if (carolSession.songTime > n.time + missWindow) {
             n.status = "miss";
-            const missKey =
-              currentSingMode === "karaoke" && n.offKeyFrames >= 2 ? "judgeOffKey" : "judgeMiss";
-            registerNoteOutcome(n, "miss", missKey);
+            registerNoteOutcome(n, "miss", "judgeMiss");
           }
         }
       }
@@ -2271,7 +2327,7 @@
     ctx.fillStyle = "rgba(30, 58, 95, 0.85)";
     ctx.fill();
 
-    const threshX = meterX + meterW * 0.5;
+    const threshX = meterX + meterW * 0.6;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -2283,9 +2339,9 @@
     if (fillW > 2) {
       drawRoundRect(meterX, meterY, fillW, meterH, 7);
       ctx.fillStyle =
-        carolSession.harmonyPct >= 88
+        carolSession.harmonyPct >= 90
           ? "#fde047"
-          : carolSession.harmonyPct >= 50
+          : carolSession.harmonyPct >= 60
           ? "#4ade80"
           : "#fb923c";
       ctx.fill();
@@ -2313,6 +2369,18 @@
     drawRoundRect(laneAreaX, trackTop, laneAreaW, trackH, 12);
     ctx.fillStyle = "rgba(16, 33, 58, 0.85)";
     ctx.fill();
+
+    // Subtle song-length progress bar along top edge of highway
+    const songDur = Math.max(1, carol.totalDuration - carol.beatSec);
+    const songProg = Math.max(0, Math.min(1, carolSession.songTime / songDur));
+    if (songProg > 0.005) {
+      ctx.save();
+      drawRoundRect(laneAreaX, trackTop, laneAreaW, trackH, 12);
+      ctx.clip();
+      ctx.fillStyle = "rgba(253, 224, 71, 0.55)";
+      ctx.fillRect(laneAreaX, trackTop, laneAreaW * songProg, 3.5);
+      ctx.restore();
+    }
 
     for (let l = 0; l < 4; l++) {
       const lx = laneAreaX + l * laneW;
@@ -2522,15 +2590,17 @@
         );
       }
     } else {
-      // Allow tapping directly on the 4 lane hit circles on the highway as hybrid fallback
-      for (let l = 0; l < 4; l++) {
-        carolSession.bellHitBoxes.push({
-          lane: l,
-          x: laneAreaX + l * laneW,
-          y: hitLineY - 26,
-          w: laneW,
-          h: 48,
-        });
+      // Only allow tapping lane hit circles as fallback when mic is not actively listening
+      if (SFX.mic.status !== "listening") {
+        for (let l = 0; l < 4; l++) {
+          carolSession.bellHitBoxes.push({
+            lane: l,
+            x: laneAreaX + l * laneW,
+            y: hitLineY - 26,
+            w: laneW,
+            h: 48,
+          });
+        }
       }
 
       const mic = SFX.mic;
