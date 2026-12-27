@@ -4,15 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Romjulens Julebukk</title>
-  <meta name="description" content="Wander a snowy Norwegian mountain hyttefelt by lantern light, knock on cabin doors, and sing Christmas carols in rhythm to win festive Norwegian gift prizes!" />
+  <meta name="description" content="Wander a snowy Norwegian mountain hyttefelt by lantern light, knock on cabin doors, and sing Norwegian or English Christmas carols in rhythm to win festive gift prizes!" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <div class="game-shell">
     <header class="top-bar">
-      <a class="back-btn" href="../" title="Back to Arcade">&larr; Arcade</a>
-      <div class="title-chip">ROMJULENS JULEBUKK</div>
+      <a id="back-btn" class="back-btn" href="../" title="Back to Arcade">&larr; Arcade</a>
+      <div id="title-chip" class="title-chip">ROMJULENS JULEBUKK</div>
       <div class="top-actions">
+        <button id="lang-btn" class="icon-btn icon-btn-accent" type="button" aria-label="Switch Language" title="Switch Language (L)">EN</button>
+        <button id="songs-btn" class="icon-btn icon-btn-accent" type="button" aria-label="Switch Carol Songbook" title="Switch Carols (C)">&#9834; MIX</button>
         <button id="fullscreen-btn" class="icon-btn" type="button" aria-label="Toggle Fullscreen" title="Toggle Fullscreen">FULL</button>
         <button id="mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound" title="Toggle Sound (M)">SFX: ON</button>
         <button id="pause-btn" class="icon-btn" type="button" aria-label="Pause Game" title="Pause (P)">PAUSE</button>
@@ -33,16 +35,16 @@
           </div>
         </div>
         <div class="touch-right">
-          <button type="button" class="touch-btn touch-knock" id="touch-action-btn" data-key="action" aria-label="Knock on Cabin Door">BANK PÅ!</button>
+          <button type="button" class="touch-btn touch-knock" id="touch-action-btn" data-key="action" aria-label="Knock on Cabin Door">KNOCK!</button>
         </div>
       </div>
     </main>
 
-    <footer class="controls-bar">
-      <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Walk Hyttefelt</span>
-      <span><kbd>Space</kbd> / <kbd>E</kbd> Knock on Hytte</span>
-      <span><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> or <kbd>1-4</kbd> Sing Carol Notes</span>
-      <span><kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>
+    <footer id="controls-bar" class="controls-bar">
+      <span><kbd>WASD</kbd> / <kbd>Arrows</kbd> Walk</span>
+      <span><kbd>Space</kbd> / <kbd>E</kbd> Knock</span>
+      <span><kbd>&larr;</kbd><kbd>&darr;</kbd><kbd>&uarr;</kbd><kbd>&rarr;</kbd> / <kbd>1-4</kbd> Sing</span>
+      <span><kbd>L</kbd> Lang &middot; <kbd>C</kbd> Songs &middot; <kbd>M</kbd> Mute &middot; <kbd>P</kbd> Pause &middot; <kbd>R</kbd> Restart</span>
     </footer>
   </div>
 

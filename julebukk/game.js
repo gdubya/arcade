@@ -5,9 +5,14 @@
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
   const topBarEl = document.querySelector(".top-bar");
+  const backBtn = document.getElementById("back-btn");
+  const titleChipEl = document.getElementById("title-chip");
+  const langBtn = document.getElementById("lang-btn");
+  const songsBtn = document.getElementById("songs-btn");
   const fullscreenBtn = document.getElementById("fullscreen-btn");
   const muteBtn = document.getElementById("mute-btn");
   const pauseBtn = document.getElementById("pause-btn");
+  const controlsBarEl = document.getElementById("controls-bar");
   const touchControls = document.getElementById("touch-controls");
   const touchActionBtn = document.getElementById("touch-action-btn");
 
@@ -16,6 +21,7 @@
   const SPR = window.JULE_SPRITES;
 
   const STORAGE_KEY = "julebukk_hyttefelt_best_v1";
+  const PREFS_KEY = "julebukk_hyttefelt_prefs_v1";
 
   // Logical viewport dimensions
   let W = 960;
@@ -25,11 +31,67 @@
   let hudTopOffset = 56;
 
   const LANE_META = [
-    { key: "←", altKey: "1", color: "#ef4444", dark: "#7f1d1d", name: "Lav" },
-    { key: "↓", altKey: "2", color: "#22c55e", dark: "#14532d", name: "Midt" },
-    { key: "↑", altKey: "3", color: "#38bdf8", dark: "#0c4a6e", name: "Klar" },
-    { key: "→", altKey: "4", color: "#fbbf24", dark: "#78350f", name: "Høy" },
+    { key: "←", altKey: "1", color: "#ef4444", dark: "#7f1d1d", name: "Low" },
+    { key: "↓", altKey: "2", color: "#22c55e", dark: "#14532d", name: "Mid" },
+    { key: "↑", altKey: "3", color: "#38bdf8", dark: "#0c4a6e", name: "Clear" },
+    { key: "→", altKey: "4", color: "#fbbf24", dark: "#78350f", name: "High" },
   ];
+
+  function detectDefaultPrefs() {
+    let isNorwegian = false;
+    try {
+      const navLang = (navigator.language || "").toLowerCase();
+      isNorwegian =
+        navLang.startsWith("no") || navLang.startsWith("nb") || navLang.startsWith("nn");
+    } catch (_) {}
+    return {
+      lang: isNorwegian ? "no" : "en",
+      songbook: isNorwegian ? "no" : "mix",
+    };
+  }
+
+  function loadPrefs() {
+    const fallback = detectDefaultPrefs();
+    try {
+      const raw = localStorage.getItem(PREFS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const lang = parsed.lang === "no" || parsed.lang === "en" ? parsed.lang : fallback.lang;
+        const songbook = ["en", "no", "mix"].includes(parsed.songbook)
+          ? parsed.songbook
+          : fallback.songbook;
+        return { lang, songbook };
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  function savePrefs() {
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify({ lang: currentLang, songbook: currentSongbook })
+      );
+    } catch (_) {}
+  }
+
+  const initialPrefs = loadPrefs();
+  let currentLang = initialPrefs.lang;
+  let currentSongbook = initialPrefs.songbook;
+
+  function T() {
+    return (LVL.I18N && LVL.I18N[currentLang]) || LVL.I18N.en;
+  }
+
+  function fmt(template, vars) {
+    let out = template || "";
+    const keysList = Object.keys(vars || {});
+    for (let i = 0; i < keysList.length; i++) {
+      const k = keysList[i];
+      out = out.split(`{${k}}`).join(String(vars[k]));
+    }
+    return out;
+  }
 
   function drawRoundRect(x, y, w, h, r) {
     SPR.roundRect(ctx, x, y, w, h, r);
@@ -106,6 +168,7 @@
   const carolSession = {
     cabin: null,
     carol: null,
+    songbookUsed: "mix",
     phase: "knocking", // "knocking" | "countdown" | "singing" | "finishing"
     phaseTimer: 0,
     countdownBeat: 3,
@@ -121,6 +184,7 @@
     harmonyPct: 50,
     songScore: 0,
     lastJudgment: "",
+    lastJudgmentKey: "",
     lastJudgmentColor: "#fde047",
     lastJudgmentTimer: 0,
     singQuality: "idle",
@@ -134,7 +198,7 @@
     totalPrizePoints: 0,
   };
 
-  // Interactive UI hitboxes for result & finale overlays
+  // Interactive UI hitboxes for title, pause, result & finale overlays
   let overlayButtons = [];
 
   // Input state
@@ -148,6 +212,101 @@
   let pointerIdWalk = null;
   let pointerTargetWorldX = 0;
   let pointerTargetWorldY = 0;
+
+  function getFullscreenEl() {
+    return document.fullscreenElement || document.webkitFullscreenElement;
+  }
+
+  function syncFullscreenBtn() {
+    if (!fullscreenBtn || fullscreenBtn.hidden) return;
+    const t = T();
+    const active = Boolean(getFullscreenEl());
+    fullscreenBtn.textContent = active ? t.fullExit : t.fullEnter;
+    fullscreenBtn.setAttribute("aria-label", active ? t.fullExitAria : t.fullEnterAria);
+  }
+
+  function syncDomLocale() {
+    const t = T();
+    document.documentElement.lang = currentLang === "no" ? "no" : "en";
+    document.title = t.pageTitle;
+
+    for (let i = 0; i < 4; i++) {
+      LANE_META[i].name = t.lanes[i] || LANE_META[i].name;
+    }
+
+    if (backBtn) {
+      backBtn.textContent = t.backToArcade;
+      backBtn.title = t.backToArcadeTitle;
+    }
+    if (titleChipEl) {
+      titleChipEl.textContent = t.titleChip;
+    }
+    if (langBtn) {
+      langBtn.textContent = t.langBtn;
+      langBtn.title = t.langBtnTitle;
+    }
+    if (songsBtn) {
+      songsBtn.textContent = t.songsBtn[currentSongbook] || t.songsBtn.mix;
+      songsBtn.title = t.songsBtnTitle;
+    }
+    if (muteBtn) {
+      muteBtn.textContent = SFX.muted ? t.sfxOff : t.sfxOn;
+    }
+    if (pauseBtn) {
+      pauseBtn.textContent = mode === "paused" ? t.resume : t.pause;
+    }
+    if (controlsBarEl) {
+      controlsBarEl.innerHTML = t.controlsHtml;
+    }
+    syncFullscreenBtn();
+    syncTouchVisibility();
+    resizeCanvas();
+  }
+
+  function setLanguage(nextLang, announce = false) {
+    const normalized = nextLang === "no" ? "no" : "en";
+    if (currentLang === normalized && !announce) return;
+    currentLang = normalized;
+    savePrefs();
+    syncDomLocale();
+    if (carolSession.lastJudgmentKey && T()[carolSession.lastJudgmentKey]) {
+      carolSession.lastJudgment = T()[carolSession.lastJudgmentKey];
+    }
+    if (announce) {
+      SFX.sleighbell(0, 0.03);
+      if (mode === "explore") {
+        showBanner(T().langSwitchedTitle, T().langSwitchedSub, 2.4);
+      }
+    }
+  }
+
+  function cycleLanguage(announce = true) {
+    setLanguage(currentLang === "en" ? "no" : "en", announce);
+  }
+
+  function setSongbook(nextBook, announce = false) {
+    const normalized = ["en", "no", "mix"].includes(nextBook) ? nextBook : "mix";
+    if (currentSongbook === normalized && !announce) return;
+    currentSongbook = normalized;
+    savePrefs();
+    syncDomLocale();
+    if (announce) {
+      SFX.sleighbell(0, 0.032);
+      if (mode === "explore") {
+        const info = T().songbookSwitched[currentSongbook];
+        if (info) {
+          showBanner(info.title, info.sub, 2.6);
+        }
+      }
+    }
+  }
+
+  function cycleSongbook(announce = true) {
+    const order = ["mix", "en", "no"];
+    const idx = order.indexOf(currentSongbook);
+    const next = order[(idx + 1) % order.length];
+    setSongbook(next, announce);
+  }
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -236,9 +395,7 @@
   }
 
   function isPointOnPlowedPath(px, py, margin = 42) {
-    // Central Julegran plaza
     if (Math.hypot(px, py - 68) < 175) return true;
-    // Cabin front yards / driveways
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       if (Math.hypot(px - c.x, py - (c.y + 52)) < 78) return true;
@@ -284,7 +441,6 @@
       return seed / 4294967296;
     }
 
-    // Place snow torches (fakkelbokser) welcoming visitors at every cabin driveway & central plaza
     [
       [-72, 165],
       [72, 165],
@@ -302,11 +458,9 @@
       }
     });
 
-    // Extra snowmen near central plaza & frozen tarn
     snowmen.push({ x: -120, y: -285 });
     sleds.push({ x: 118, y: -270, flip: -1 });
 
-    // Dense perimeter pine woods + scattered scenic pines between cabins
     for (let i = 0; i < 290; i++) {
       const px = (rand() * 2 - 1) * (LVL.WORLD_HALF_W - 30);
       const py = (rand() * 2 - 1) * (LVL.WORLD_HALF_H - 30);
@@ -380,12 +534,13 @@
     const hideForOverlay = mode !== "explore";
     touchControls.classList.toggle("hidden-for-overlay", hideForOverlay);
     if (touchActionBtn && mode === "explore") {
+      const t = T();
       if (nearbyCabin) {
         touchActionBtn.classList.add("ready");
-        touchActionBtn.textContent = "BANK PÅ!";
+        touchActionBtn.textContent = t.touchKnock;
       } else {
         touchActionBtn.classList.remove("ready");
-        touchActionBtn.textContent = "SYNG ♪";
+        touchActionBtn.textContent = t.touchSing;
       }
     }
   }
@@ -470,12 +625,9 @@
 
     if (startExploring) {
       mode = "explore";
-      pauseBtn.textContent = "PAUSE";
-      showBanner(
-        "GOD ROMJUL! TID FOR Å GÅ JULEBUKK!",
-        "Follow the lantern-lit paths & knock on all 8 hytte doors to sing carols!",
-        3.8
-      );
+      const t = T();
+      pauseBtn.textContent = t.pause;
+      showBanner(t.welcomeTitle, t.welcomeSub, 3.8);
       SFX.init();
       SFX.startMusic("explore");
     }
@@ -487,7 +639,7 @@
   // =========================================================
   function startCarolAtCabin(cabin) {
     if (!cabin) return;
-    const carol = LVL.CAROLS[cabin.carolId];
+    const carol = LVL.getCabinCarol(cabin, currentSongbook);
     if (!carol) return;
 
     pointerWalkActive = false;
@@ -497,7 +649,6 @@
     keys.up = false;
     keys.down = false;
 
-    // Position Julebukk neatly on the snowy path facing the cabin porch
     player.x = cabin.x;
     player.y = cabin.y + 66;
     player.vx = 0;
@@ -509,6 +660,7 @@
 
     carolSession.cabin = cabin;
     carolSession.carol = carol;
+    carolSession.songbookUsed = currentSongbook;
     carolSession.phase = "knocking";
     carolSession.phaseTimer = 0;
     carolSession.countdownBeat = 3;
@@ -516,7 +668,7 @@
     carolSession.nextBeatIndex = 0;
     carolSession.notes = carol.notes.map((n) => ({
       ...n,
-      status: "pending", // "pending" | "perfect" | "good" | "miss"
+      status: "pending",
       hitTimeOffset: 0,
     }));
     carolSession.streak = 0;
@@ -528,6 +680,7 @@
     carolSession.harmonyPct = 0;
     carolSession.songScore = 0;
     carolSession.lastJudgment = "";
+    carolSession.lastJudgmentKey = "";
     carolSession.lastJudgmentTimer = 0;
     carolSession.singQuality = "idle";
     carolSession.singMouthTimer = 0;
@@ -551,7 +704,6 @@
 
     carolSession.laneFlashes[laneIndex] = 1.0;
 
-    // Find earliest pending note in this lane within hit window
     const tNow = carolSession.songTime;
     let bestNote = null;
     let bestAbsDiff = Infinity;
@@ -567,7 +719,6 @@
     }
 
     if (!bestNote) {
-      // Check if player hit the WRONG lane when another lane's note was right at the hit line
       let wrongLaneNote = null;
       for (let i = 0; i < carolSession.notes.length; i++) {
         const n = carolSession.notes[i];
@@ -578,9 +729,8 @@
       }
       if (wrongLaneNote) {
         wrongLaneNote.status = "miss";
-        registerNoteOutcome(wrongLaneNote, "miss", "FEIL TONE! BÆÆ!");
+        registerNoteOutcome(wrongLaneNote, "miss", "judgeWrong");
       } else if (carolSession.phase === "singing") {
-        // Gentle off-beat tap feedback without eating upcoming notes
         carolSession.streak = 0;
         carolSession.singQuality = "miss";
         carolSession.singMouthTimer = 0.22;
@@ -591,21 +741,22 @@
 
     if (bestAbsDiff <= 0.115) {
       bestNote.status = "perfect";
-      registerNoteOutcome(bestNote, "perfect", "PERFEKT! ♪");
+      registerNoteOutcome(bestNote, "perfect", "judgePerfect");
     } else if (bestAbsDiff <= 0.24) {
       bestNote.status = "good";
-      registerNoteOutcome(bestNote, "good", "BRA! ♪");
+      registerNoteOutcome(bestNote, "good", "judgeGood");
     } else {
       bestNote.status = "miss";
-      registerNoteOutcome(bestNote, "miss", "FOR TIDLIG! BÆÆ!");
+      registerNoteOutcome(bestNote, "miss", "judgeEarly");
     }
   }
 
-  function registerNoteOutcome(note, quality, label) {
+  function registerNoteOutcome(note, quality, labelKey) {
     const cabin = carolSession.cabin;
     carolSession.singQuality = quality;
     carolSession.singMouthTimer = Math.max(0.28, Math.min(0.55, note.dur));
-    carolSession.lastJudgment = label;
+    carolSession.lastJudgmentKey = labelKey;
+    carolSession.lastJudgment = T()[labelKey] || labelKey;
     carolSession.lastJudgmentTimer = 0.85;
 
     if (quality === "perfect") {
@@ -645,7 +796,10 @@
     const warmthBonus = player.warmth >= 0.75 ? 0.04 : 0;
     carolSession.harmonyPct = Math.min(
       100,
-      Math.round(((carolSession.harmonyUnits / total) + (carolSession.harmonyUnits > 0 ? warmthBonus : 0)) * 100)
+      Math.round(
+        (carolSession.harmonyUnits / total + (carolSession.harmonyUnits > 0 ? warmthBonus : 0)) *
+          100
+      )
     );
   }
 
@@ -675,7 +829,6 @@
       giftBonus = (stars - prog.stars) * 200;
     }
 
-    // Only award improvement / first-time score or small encore bonus so score can't be farmed infinitely on misses
     const awardedScore =
       carolSession.wonNewGift || carolSession.upgradedStars
         ? carolSession.songScore + giftBonus
@@ -712,7 +865,6 @@
       return;
     }
 
-    // Check if player has now collected all 8 gifts for the first time this run!
     if (!finaleShownThisRun && getGiftsWonCount() >= LVL.CABINS.length) {
       finaleShownThisRun = true;
       mode = "finale";
@@ -733,10 +885,13 @@
   function update(dt) {
     time += dt;
 
-    // Falling snow across viewport
     for (let i = 0; i < snowflakes.length; i++) {
       const f = snowflakes[i];
-      f.x += (f.drift + Math.sin(time * 1.4 + f.phase) * 10 - (mode === "explore" ? player.vx * 0.08 : 0)) * dt;
+      f.x +=
+        (f.drift +
+          Math.sin(time * 1.4 + f.phase) * 10 -
+          (mode === "explore" ? player.vx * 0.08 : 0)) *
+        dt;
       f.y += f.speed * dt;
       if (f.y > H + 6) {
         f.y = -6;
@@ -750,7 +905,6 @@
       banner.timer = Math.max(0, banner.timer - dt);
     }
 
-    // Particles & popups
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.x += p.vx * dt;
@@ -770,7 +924,6 @@
       return;
     }
 
-    // Smoothly animate cabin doors open/closed
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       const prog = cabinProgress[c.id];
@@ -786,7 +939,6 @@
 
     if (mode === "carol") {
       updateCarolMode(dt);
-      // Keep camera framed nicely on the active cabin & porch
       if (carolSession.cabin) {
         const targetCamX = carolSession.cabin.x + (W > 740 ? 115 : 0);
         const targetCamY = carolSession.cabin.y + 10;
@@ -804,7 +956,6 @@
   }
 
   function updateExploreMode(dt) {
-    // Compute movement input vector
     let ix = 0;
     let iy = 0;
     if (keys.left) ix -= 1;
@@ -829,7 +980,6 @@
       }
     }
 
-    // Terrain check: Frozen Tarn ice vs Plowed snow lane vs Deep powder drift
     const tarn = LVL.FROZEN_TARN;
     const tnx = (player.x - tarn.x) / (tarn.rx - 8);
     const tny = (player.y - tarn.y) / (tarn.ry - 8);
@@ -840,7 +990,6 @@
     const maxSpeed = (player.onIce ? 260 : player.onPath ? 222 : 158) * warmthSpeedFactor;
 
     if (player.onIce) {
-      // Playful smooth ice glide!
       player.vx += (ix * maxSpeed - player.vx) * Math.min(1, dt * 3.4);
       player.vy += (iy * maxSpeed - player.vy) * Math.min(1, dt * 3.4);
     } else {
@@ -858,11 +1007,9 @@
     let nextX = player.x + player.vx * dt;
     let nextY = player.y + player.vy * dt;
 
-    // World boundary clamp
     nextX = Math.max(-LVL.WORLD_HALF_W + 42, Math.min(LVL.WORLD_HALF_W - 42, nextX));
     nextY = Math.max(-LVL.WORLD_HALF_H + 55, Math.min(LVL.WORLD_HALF_H - 42, nextY));
 
-    // Cabin bounding box collision (can walk right up to porch at y + 36..72, not through walls)
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       const halfW = 72;
@@ -881,7 +1028,6 @@
       }
     }
 
-    // Circle collisions: Central Julegran, Firepits, Trees
     const circleBlockers = [{ x: 0, y: -4, r: 28 }];
     for (let i = 0; i < LVL.FIREPITS.length; i++) {
       circleBlockers.push({ x: LVL.FIREPITS[i].x, y: LVL.FIREPITS[i].y, r: 22 });
@@ -907,7 +1053,6 @@
     player.x = nextX;
     player.y = nextY;
 
-    // Snow footsteps & crunch SFX
     if (player.moving && !player.onIce) {
       player.stepTimer -= dt * (speed / 180);
       if (player.stepTimer <= 0) {
@@ -928,7 +1073,6 @@
       if (footprints[i].life <= 0) footprints.splice(i, 1);
     }
 
-    // Lantern Warmth ("Julevarme") update
     let nearFire = false;
     for (let i = 0; i < LVL.FIREPITS.length; i++) {
       if (Math.hypot(player.x - LVL.FIREPITS[i].x, player.y - LVL.FIREPITS[i].y) < 95) {
@@ -944,7 +1088,6 @@
       player.warmth = Math.min(1, player.warmth + dt * 0.02);
     }
 
-    // Steaming Gløgg pickups
     for (let i = 0; i < gloggSpots.length; i++) {
       const g = gloggSpots[i];
       if (!g.collected && Math.hypot(player.x - g.x, player.y - g.y) < 32) {
@@ -954,11 +1097,10 @@
         updateBestRecords();
         SFX.warmUp();
         spawnSparkles(g.x, g.y - 14, 14, "#fbbf24", 85);
-        addPopup(g.x, g.y - 26, "VARM GLØGG! +150", "#fde047", true);
+        addPopup(g.x, g.y - 26, T().popupGlogg, "#fde047", true);
       }
     }
 
-    // Ambient Hyttefelt Critters (Fjøsnisse & Fjellelg)
     for (let i = 0; i < critters.length; i++) {
       const cr = critters[i];
       cr.x += cr.vx * dt;
@@ -979,14 +1121,13 @@
           updateBestRecords();
           SFX.warmUp();
           spawnSparkles(cr.x, cr.y - 12, 10, "#fde047", 75);
-          addPopup(cr.x, cr.y - 28, "GOD JUL FRA FJØSNISSEN! +100", "#fde047", false);
+          addPopup(cr.x, cr.y - 28, T().popupNisse, "#fde047", false);
         } else {
-          addPopup(cr.x, cr.y - 34, "FJELLELGEN HILSER! ♪", "#bae6fd", false);
+          addPopup(cr.x, cr.y - 34, T().popupMoose, "#bae6fd", false);
         }
       }
     }
 
-    // Check if near any Hytte porch door!
     let closest = null;
     let closestDist = 78;
     for (let i = 0; i < LVL.CABINS.length; i++) {
@@ -1002,7 +1143,6 @@
       syncTouchVisibility();
     }
 
-    // Smooth camera follow
     camera.x += (player.x - camera.x) * Math.min(1, dt * 7.5);
     camera.y += (player.y - 18 - camera.y) * Math.min(1, dt * 7.5);
   }
@@ -1063,7 +1203,6 @@
     if (carolSession.phase === "singing") {
       carolSession.songTime += dt;
 
-      // Gentle rhythmic accompaniment pulse on each beat
       const beatTime = carolSession.nextBeatIndex * carol.beatSec;
       if (carolSession.songTime >= beatTime && beatTime <= carol.totalDuration - carol.beatSec) {
         const isDownbeat = carolSession.nextBeatIndex % 2 === 0;
@@ -1071,16 +1210,14 @@
         carolSession.nextBeatIndex++;
       }
 
-      // Check for missed notes past hit window
       for (let i = 0; i < carolSession.notes.length; i++) {
         const n = carolSession.notes[i];
         if (n.status === "pending" && carolSession.songTime > n.time + 0.25) {
           n.status = "miss";
-          registerNoteOutcome(n, "miss", "GLAPP TONEN! BÆÆ!");
+          registerNoteOutcome(n, "miss", "judgeMiss");
         }
       }
 
-      // Check if song is complete
       const allResolved = carolSession.notes.every((n) => n.status !== "pending");
       if (allResolved && carolSession.songTime >= carol.totalDuration - carol.beatSec * 0.9) {
         carolSession.phase = "finishing";
@@ -1115,7 +1252,6 @@
   }
 
   function drawSnowWorld() {
-    // Deep Nordic Blue-Hour Snowfield gradient
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, "#122645");
     bgGrad.addColorStop(0.5, "#1b365d");
@@ -1123,7 +1259,6 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle rolling snow contour patches in world space
     const startCellX = Math.floor((camera.x - W * 0.6) / 220);
     const endCellX = Math.ceil((camera.x + W * 0.6) / 220);
     const startCellY = Math.floor((camera.y - H * 0.6) / 220);
@@ -1143,24 +1278,20 @@
       }
     }
 
-    // Plowed snow roads (soft snowbank border + packed snow lane)
     ctx.save();
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
 
-    // Outer plowed snowbank rim
     ctx.strokeStyle = "rgba(214, 236, 255, 0.28)";
     ctx.lineWidth = 82;
     drawPathGeometry();
     ctx.stroke();
 
-    // Inner packed winter lane
     ctx.strokeStyle = "#274975";
     ctx.lineWidth = 68;
     drawPathGeometry();
     ctx.stroke();
 
-    // Subtle sled/ski track dashes down the center of lanes
     ctx.strokeStyle = "rgba(165, 205, 245, 0.2)";
     ctx.lineWidth = 3;
     ctx.setLineDash([12, 16]);
@@ -1169,7 +1300,6 @@
     ctx.setLineDash([]);
     ctx.restore();
 
-    // Central Julegran Plaza circle
     const plaza = worldToScreen(0, 68);
     ctx.fillStyle = "rgba(214, 236, 255, 0.22)";
     ctx.beginPath();
@@ -1180,7 +1310,6 @@
     ctx.ellipse(plaza.x, plaza.y, 156, 115, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cabin front yards
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       const yard = worldToScreen(c.x, c.y + 52);
@@ -1190,7 +1319,6 @@
       ctx.fill();
     }
 
-    // Frozen Mountain Tarn (Tjern)
     const tarn = LVL.FROZEN_TARN;
     const tScreen = worldToScreen(tarn.x, tarn.y);
     ctx.save();
@@ -1217,7 +1345,6 @@
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    // Ice sheen lines
     ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1228,7 +1355,6 @@
     ctx.stroke();
     ctx.restore();
 
-    // Player snow footprints
     for (let i = 0; i < footprints.length; i++) {
       const fp = footprints[i];
       const pt = worldToScreen(fp.x, fp.y);
@@ -1240,12 +1366,10 @@
       ctx.fill();
     }
 
-    // Depth-sorted world objects (Cabins, Julegran, Pines, Torches, Firepits, Critters, Julebukk)
     const drawList = [];
     const marginX = W * 0.65 + 140;
     const marginY = H * 0.65 + 140;
 
-    // Central Julegran
     drawList.push({
       sortY: -4,
       draw: () => {
@@ -1254,13 +1378,15 @@
       },
     });
 
-    // Cabins
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       if (Math.abs(c.x - camera.x) > marginX || Math.abs(c.y - camera.y) > marginY) continue;
       const prog = cabinProgress[c.id] || { stars: 0, doorOpen: 0 };
       const isActiveCarolCabin =
-        (mode === "carol" || mode === "result") && carolSession.cabin && carolSession.cabin.id === c.id;
+        (mode === "carol" || mode === "result") &&
+        carolSession.cabin &&
+        carolSession.cabin.id === c.id;
+      const loc = LVL.getCabinLocale(c, currentLang, currentSongbook);
       drawList.push({
         sortY: c.y + 26,
         draw: () => {
@@ -1274,7 +1400,12 @@
               stars: prog.stars,
               doorOpen: prog.doorOpen,
               isNearby: mode === "explore" && nearbyCabin && nearbyCabin.id === c.id,
-              mood: isActiveCarolCabin ? carolSession.occupantMood : prog.stars > 0 ? "happy" : "idle",
+              mood: isActiveCarolCabin
+                ? carolSession.occupantMood
+                : prog.stars > 0
+                ? "happy"
+                : "idle",
+              displayName: loc.name,
             },
             time
           );
@@ -1282,7 +1413,6 @@
       });
     }
 
-    // Pines
     for (let i = 0; i < trees.length; i++) {
       const tr = trees[i];
       if (Math.abs(tr.x - camera.x) > marginX || Math.abs(tr.y - camera.y) > marginY) continue;
@@ -1295,7 +1425,6 @@
       });
     }
 
-    // Torches
     for (let i = 0; i < torches.length; i++) {
       const tc = torches[i];
       if (Math.abs(tc.x - camera.x) > marginX || Math.abs(tc.y - camera.y) > marginY) continue;
@@ -1308,7 +1437,6 @@
       });
     }
 
-    // Firepits
     for (let i = 0; i < LVL.FIREPITS.length; i++) {
       const fp = LVL.FIREPITS[i];
       if (Math.abs(fp.x - camera.x) > marginX || Math.abs(fp.y - camera.y) > marginY) continue;
@@ -1321,7 +1449,6 @@
       });
     }
 
-    // Signposts
     for (let i = 0; i < LVL.SIGNPOSTS.length; i++) {
       const sp = LVL.SIGNPOSTS[i];
       if (Math.abs(sp.x - camera.x) > marginX || Math.abs(sp.y - camera.y) > marginY) continue;
@@ -1334,7 +1461,6 @@
       });
     }
 
-    // Gløgg tables
     for (let i = 0; i < gloggSpots.length; i++) {
       const gs = gloggSpots[i];
       if (Math.abs(gs.x - camera.x) > marginX || Math.abs(gs.y - camera.y) > marginY) continue;
@@ -1347,7 +1473,6 @@
       });
     }
 
-    // Snowmen & Kicksleds
     for (let i = 0; i < snowmen.length; i++) {
       const sm = snowmen[i];
       if (Math.abs(sm.x - camera.x) > marginX || Math.abs(sm.y - camera.y) > marginY) continue;
@@ -1371,7 +1496,6 @@
       });
     }
 
-    // Critters
     for (let i = 0; i < critters.length; i++) {
       const cr = critters[i];
       drawList.push({
@@ -1387,7 +1511,6 @@
       });
     }
 
-    // Playable Julebukk Hero
     drawList.push({
       sortY: player.y,
       draw: () => {
@@ -1419,17 +1542,24 @@
     // Interactive Knock Prompt above nearby cabin porch!
     if (mode === "explore" && nearbyCabin) {
       const prog = cabinProgress[nearbyCabin.id];
+      const activeCarol = LVL.getCabinCarol(nearbyCabin, currentSongbook);
       const p = worldToScreen(nearbyCabin.x, nearbyCabin.y + 88);
       const bob = Math.sin(time * 6) * 3;
-      const promptText =
-        prog && prog.stars > 0
-          ? `[SPACE / E / TAP] Sing "${LVL.CAROLS[nearbyCabin.carolId].title}" Again`
-          : `[SPACE / E / TAP] Bank på & Sing "${LVL.CAROLS[nearbyCabin.carolId].title}"`;
+      const t = T();
+      const promptText = fmt(
+        prog && prog.stars > 0 ? t.promptSingAgain : t.promptKnockSing,
+        { carol: activeCarol ? activeCarol.title : "" }
+      );
 
       ctx.save();
       ctx.font = "bold 12px ui-monospace, Menlo, monospace";
-      const pw = ctx.measureText(promptText).width + 26;
-      drawRoundRect(p.x - pw * 0.5, p.y + bob - 15, pw, 30, 15);
+      const maxPromptW = W - 24;
+      if (ctx.measureText(promptText).width + 26 > maxPromptW) {
+        ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+      }
+      const pw = Math.min(maxPromptW, ctx.measureText(promptText).width + 26);
+      const px = Math.max(12 + pw * 0.5, Math.min(W - 12 - pw * 0.5, p.x));
+      drawRoundRect(px - pw * 0.5, p.y + bob - 15, pw, 30, 15);
       ctx.fillStyle = "rgba(185, 28, 28, 0.95)";
       ctx.fill();
       ctx.strokeStyle = "#fde047";
@@ -1439,11 +1569,10 @@
       ctx.fillStyle = "#fef9c3";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(promptText, p.x, p.y + bob);
+      ctx.fillText(promptText, px, p.y + bob);
       ctx.restore();
     }
 
-    // World particles & floating popups
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
       const sp = worldToScreen(pt.x, pt.y);
@@ -1461,7 +1590,9 @@
       const sp = worldToScreen(pop.x, pop.y);
       ctx.save();
       ctx.globalAlpha = Math.min(1, pop.life * 1.5);
-      ctx.font = pop.big ? "bold 15px ui-monospace, Menlo, monospace" : "bold 12px ui-monospace, Menlo, monospace";
+      ctx.font = pop.big
+        ? "bold 15px ui-monospace, Menlo, monospace"
+        : "bold 12px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.lineWidth = 4;
       ctx.strokeStyle = "rgba(8, 17, 32, 0.9)";
@@ -1471,14 +1602,19 @@
       ctx.restore();
     }
 
-    // Soft Nordic night vignette around outer edges
-    const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.3, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+    const vig = ctx.createRadialGradient(
+      W * 0.5,
+      H * 0.5,
+      Math.min(W, H) * 0.3,
+      W * 0.5,
+      H * 0.5,
+      Math.max(W, H) * 0.72
+    );
     vig.addColorStop(0, "rgba(7, 15, 30, 0)");
     vig.addColorStop(1, "rgba(6, 13, 26, 0.45)");
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
 
-    // Falling snow particles
     ctx.fillStyle = "rgba(240, 248, 255, 0.78)";
     for (let i = 0; i < snowflakes.length; i++) {
       const f = snowflakes[i];
@@ -1498,7 +1634,6 @@
         else ctx.lineTo(pt.x, pt.y);
       }
     }
-    // Short driveway connectors to each cabin porch
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       const p1 = worldToScreen(c.x, c.y + 42);
@@ -1512,10 +1647,10 @@
   // EXPLORATION HUD & MINIMAP & GIFT SHELF
   // =========================================================
   function drawExploreHud() {
+    const t = T();
     const giftsWon = getGiftsWonCount();
     const totalStars = getTotalStarsCount();
 
-    // Left status card
     const cardX = 14;
     const cardY = hudTopOffset;
     const cardW = 216;
@@ -1532,20 +1667,19 @@
     ctx.font = "bold 13px ui-monospace, Menlo, monospace";
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(`GAVESEKK: ${giftsWon} / ${LVL.CABINS.length}`, cardX + 12, cardY + 10);
+    ctx.fillText(`${t.hudGiftSack}: ${giftsWon} / ${LVL.CABINS.length}`, cardX + 12, cardY + 10);
 
     ctx.fillStyle = "#e2f1ff";
     ctx.font = "bold 12px ui-monospace, Menlo, monospace";
-    ctx.fillText(`POENG: ${player.score}`, cardX + 12, cardY + 30);
+    ctx.fillText(`${t.hudScore}: ${player.score}`, cardX + 12, cardY + 30);
     ctx.fillStyle = "#fbbf24";
     ctx.textAlign = "right";
     ctx.fillText(`★ ${totalStars}/24`, cardX + cardW - 12, cardY + 30);
 
-    // Lantern Warmth bar ("Julevarme")
     ctx.textAlign = "left";
     ctx.fillStyle = "#9ec0e0";
     ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-    ctx.fillText("LYKT & VARME", cardX + 12, cardY + 54);
+    ctx.fillText(t.hudWarmth, cardX + 12, cardY + 54);
 
     const barX = cardX + 98;
     const barY = cardY + 54;
@@ -1561,7 +1695,7 @@
     ctx.fillStyle = "#93c5fd";
     ctx.font = "10px ui-monospace, Menlo, monospace";
     ctx.fillText(
-      player.onIce ? "Glir på tjernet!" : player.onPath ? "Brøytet hyttevei" : "Dyp løssnø...",
+      player.onIce ? t.terrainIce : player.onPath ? t.terrainPath : t.terrainSnow,
       cardX + 12,
       cardY + 70
     );
@@ -1582,7 +1716,6 @@
     const toMiniX = (wx) => mapX + mapW * 0.5 + (wx / LVL.WORLD_HALF_W) * (mapW * 0.43);
     const toMiniY = (wy) => mapY + mapH * 0.5 + (wy / LVL.WORLD_HALF_H) * (mapH * 0.42);
 
-    // Plowed paths on minimap
     ctx.strokeStyle = "rgba(148, 197, 255, 0.35)";
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -1597,13 +1730,11 @@
     }
     ctx.stroke();
 
-    // Central Julegran dot
     ctx.fillStyle = "#22c55e";
     ctx.beginPath();
     ctx.arc(toMiniX(0), toMiniY(0), 3, 0, Math.PI * 2);
     ctx.fill();
 
-    // 8 Cabins on minimap
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
       const prog = cabinProgress[c.id];
@@ -1623,7 +1754,6 @@
       }
     }
 
-    // Player lantern dot on minimap
     ctx.fillStyle = "#ffffff";
     ctx.strokeStyle = "#ef4444";
     ctx.lineWidth = 1.6;
@@ -1653,7 +1783,8 @@
         const sx = shelfX + 10 + i * (slotSize + gap) + slotSize * 0.5;
         const sy = shelfY + 22;
 
-        ctx.fillStyle = prog && prog.stars > 0 ? "rgba(34, 197, 94, 0.2)" : "rgba(30, 58, 95, 0.5)";
+        ctx.fillStyle =
+          prog && prog.stars > 0 ? "rgba(34, 197, 94, 0.2)" : "rgba(30, 58, 95, 0.5)";
         ctx.beginPath();
         ctx.arc(sx, sy, 14, 0, Math.PI * 2);
         ctx.fill();
@@ -1670,7 +1801,7 @@
       }
     }
 
-    // Compass pointer toward nearest unvisited cabin if none is right next to player
+    // Compass pointer toward nearest unvisited cabin
     if (!nearbyCabin && giftsWon < LVL.CABINS.length) {
       let targetCabin = null;
       let bestDist = Infinity;
@@ -1688,20 +1819,11 @@
         const radius = Math.min(W, H) * 0.34;
         const ax = W * 0.5 + Math.cos(ang) * radius;
         const ay = H * 0.5 + Math.sin(ang) * radius;
+        const loc = LVL.getCabinLocale(targetCabin, currentLang, currentSongbook);
 
         ctx.save();
         ctx.translate(ax, ay);
-        drawRoundRect(-56, -13, 112, 26, 13);
-        ctx.fillStyle = "rgba(15, 29, 50, 0.85)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(253, 224, 71, 0.65)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-
-        ctx.fillStyle = "#fde047";
         ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
         const arrowGlyph =
           Math.abs(Math.cos(ang)) > Math.abs(Math.sin(ang))
             ? Math.cos(ang) > 0
@@ -1710,17 +1832,28 @@
             : Math.sin(ang) > 0
             ? "↓"
             : "↑";
-        ctx.fillText(`${arrowGlyph} ${targetCabin.name}`, 0, 0);
+        const chipText = `${arrowGlyph} ${loc.name}`;
+        const chipW = Math.max(112, ctx.measureText(chipText).width + 22);
+        drawRoundRect(-chipW * 0.5, -13, chipW, 26, 13);
+        ctx.fillStyle = "rgba(15, 29, 50, 0.85)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.65)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = "#fde047";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(chipText, 0, 0);
         ctx.restore();
       }
     }
 
-    // Banner notification
     if (banner.timer > 0) {
       const alpha = Math.min(1, banner.timer * 2);
       ctx.save();
       ctx.globalAlpha = alpha;
-      const bw = Math.min(W - 32, 490);
+      const bw = Math.min(W - 32, 510);
       const bx = (W - bw) * 0.5;
       const by = hudTopOffset + 54;
       drawRoundRect(bx, by, bw, 54, 14);
@@ -1753,14 +1886,23 @@
     const carol = carolSession.carol;
     if (!cabin || !carol) return;
 
-    // Speech bubble from cabin occupants during knocking / greeting!
+    const t = T();
+    const loc = LVL.getCabinLocale(
+      cabin,
+      currentLang,
+      carolSession.songbookUsed || currentSongbook
+    );
+
     const porchScreen = worldToScreen(cabin.x, cabin.y - 88);
     if (carolSession.phase === "knocking" || carolSession.phase === "countdown") {
       ctx.save();
       ctx.font = "bold 12px ui-monospace, Menlo, monospace";
-      const msg = `"${cabin.greeting}"`;
-      const bw = Math.min(W - 28, Math.max(240, ctx.measureText(msg).width + 28));
-      const bx = Math.max(14, Math.min(W - bw - 14, porchScreen.x - bw * 0.5));
+      const msg = `"${loc.greeting}"`;
+      if (ctx.measureText(msg).width + 28 > W - 28) {
+        ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+      }
+      const bw = Math.min(W - 24, Math.max(240, ctx.measureText(msg).width + 28));
+      const bx = Math.max(12, Math.min(W - bw - 12, porchScreen.x - bw * 0.5));
       const by = Math.max(hudTopOffset + 6, porchScreen.y - 36);
 
       drawRoundRect(bx, by, bw, 44, 12);
@@ -1773,15 +1915,17 @@
       ctx.fillStyle = "#7c2d12";
       ctx.font = "bold 10px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(cabin.occupants.toUpperCase(), bx + bw * 0.5, by + 14);
+      ctx.fillText(loc.occupants.toUpperCase(), bx + bw * 0.5, by + 14);
 
       ctx.fillStyle = "#1e293b";
-      ctx.font = "bold 12px ui-monospace, Menlo, monospace";
+      ctx.font =
+        ctx.measureText(msg).width + 24 > bw
+          ? "bold 10.5px ui-monospace, Menlo, monospace"
+          : "bold 12px ui-monospace, Menlo, monospace";
       ctx.fillText(msg, bx + bw * 0.5, by + 31);
       ctx.restore();
     }
 
-    // Carol Rhythm Stage Panel (docked to right on wide screens, centered on mobile)
     const wide = W > 740;
     const panelW = Math.min(W - 24, wide ? 430 : 410);
     const panelH = Math.min(H - hudTopOffset - 18, 500);
@@ -1796,21 +1940,28 @@
     ctx.lineWidth = 2.2;
     ctx.stroke();
 
-    // Header: Carol Title & Cabin Prize At Stake
+    // Header: Carol Title (auto-fitted so long English/Norwegian titles never overlap gift icon)
+    const titleStr = `♪ ${carol.title}`;
+    const maxTitleW = panelW - 64;
     ctx.fillStyle = "#fde047";
     ctx.font = "bold 16px ui-monospace, Menlo, monospace";
+    if (ctx.measureText(titleStr).width > maxTitleW) {
+      ctx.font = "bold 13.5px ui-monospace, Menlo, monospace";
+    }
+    if (ctx.measureText(titleStr).width > maxTitleW) {
+      ctx.font = "bold 11.5px ui-monospace, Menlo, monospace";
+    }
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(`♪ ${carol.title}`, panelX + 16, panelY + 13);
+    ctx.fillText(titleStr, panelX + 16, panelY + 14);
 
     ctx.fillStyle = "#93c5fd";
     ctx.font = "11px ui-monospace, Menlo, monospace";
-    ctx.fillText(`${cabin.name} • Premie: ${cabin.gift.name}`, panelX + 16, panelY + 34);
+    ctx.fillText(`${loc.name} • ${t.prizeLabel}: ${loc.giftName}`, panelX + 16, panelY + 34);
 
-    // Small preview of the cabin's gift prize in top-right of stage!
     SPR.drawGiftIcon(ctx, panelX + panelW - 28, panelY + 28, cabin.gift.id, 28, time);
 
-    // Harmony ("Julestemning") Progress Meter
+    // Harmony / Holiday Cheer Progress Meter
     const meterX = panelX + 16;
     const meterY = panelY + 56;
     const meterW = panelW - 32;
@@ -1820,7 +1971,6 @@
     ctx.fillStyle = "rgba(30, 58, 95, 0.85)";
     ctx.fill();
 
-    // 50% gift threshold marker line
     const threshX = meterX + meterW * 0.5;
     ctx.strokeStyle = "rgba(255, 255, 255, 0.6)";
     ctx.lineWidth = 1.5;
@@ -1846,7 +1996,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      `JULESTEMNING: ${carolSession.harmonyPct}% (50%+ for gavepremie!)`,
+      fmt(t.harmonyMeter, { pct: carolSession.harmonyPct }),
       meterX + meterW * 0.5,
       meterY + meterH * 0.5 + 0.5
     );
@@ -1864,7 +2014,6 @@
     ctx.fillStyle = "rgba(16, 33, 58, 0.85)";
     ctx.fill();
 
-    // Lane dividers & column flashes
     for (let l = 0; l < 4; l++) {
       const lx = laneAreaX + l * laneW;
       if (l > 0) {
@@ -1884,7 +2033,6 @@
       }
     }
 
-    // Golden Hit Receptor Line & Lane Targets
     ctx.strokeStyle = "rgba(253, 224, 71, 0.78)";
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1904,7 +2052,7 @@
       ctx.stroke();
     }
 
-    // Falling Melody Notes with Norwegian Lyrics!
+    // Falling Melody Notes with Lyrics!
     const lookAheadSec = 2.15;
     const pixelsPerSec = (hitLineY - (trackTop + 20)) / lookAheadSec;
 
@@ -1927,7 +2075,6 @@
         ctx.globalAlpha = 0.4;
       }
 
-      // Note Pill
       const pillW = Math.min(laneW - 10, 82);
       const pillH = 28;
       drawRoundRect(cx - pillW * 0.5, ny - pillH * 0.5, pillW, pillH, 14);
@@ -1937,9 +2084,11 @@
       ctx.lineWidth = 1.8;
       ctx.stroke();
 
-      // Lyric syllable inside pill
       ctx.fillStyle = n.lane === 3 ? "#1e293b" : "#ffffff";
       ctx.font = "bold 12px ui-monospace, Menlo, monospace";
+      if (ctx.measureText(n.lyric).width > pillW - 10) {
+        ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+      }
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(n.lyric, cx, ny + 0.5);
@@ -1947,18 +2096,19 @@
     }
     ctx.restore();
 
-    // Countdown or Live Judgment Callout
     if (carolSession.phase === "knocking") {
       ctx.fillStyle = "#fde047";
       ctx.font = "bold 20px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("BANK, BANK, BANK!", panelX + panelW * 0.5, trackTop + trackH * 0.48);
+      ctx.fillText(t.knockCallout, panelX + panelW * 0.5, trackTop + trackH * 0.48);
     } else if (carolSession.phase === "countdown") {
       ctx.fillStyle = "#fde047";
       ctx.font = "bold 28px ui-monospace, Menlo, monospace";
       ctx.textAlign = "center";
       ctx.fillText(
-        carolSession.countdownBeat === 1 ? "SYNG! ♪" : `KLAR... ${carolSession.countdownBeat}`,
+        carolSession.countdownBeat === 1
+          ? t.singCallout
+          : fmt(t.readyCountdown, { beat: carolSession.countdownBeat }),
         panelX + panelW * 0.5,
         trackTop + trackH * 0.48
       );
@@ -1972,12 +2122,15 @@
       if (carolSession.streak >= 3) {
         ctx.fillStyle = "#fde047";
         ctx.font = "bold 12px ui-monospace, Menlo, monospace";
-        ctx.fillText(`${carolSession.streak}x STREAK!`, panelX + panelW * 0.5, trackTop + 43);
+        ctx.fillText(
+          `${carolSession.streak}${t.streakSuffix}`,
+          panelX + panelW * 0.5,
+          trackTop + 43
+        );
       }
       ctx.restore();
     }
 
-    // 4 Interactive Tappable Carol Bell Buttons at Bottom of Stage!
     carolSession.bellHitBoxes = [];
     const btnY = panelY + panelH - bellAreaH + 4;
     const btnH = bellAreaH - 14;
@@ -2011,9 +2164,99 @@
 
       ctx.fillStyle = pressed && l === 3 ? "#1e293b" : "#dbeafe";
       ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-      ctx.fillText(`[${meta.altKey}] TAP`, bx + bw * 0.5, btnY + btnH * 0.76 + (pressed ? 2 : 0));
+      ctx.fillText(
+        fmt(t.tapBell, { key: meta.altKey }),
+        bx + bw * 0.5,
+        btnY + btnH * 0.76 + (pressed ? 2 : 0)
+      );
     }
 
+    ctx.restore();
+  }
+
+  // Helper to render Language & Carol Songbook pill rows on Title & Pause screens
+  function drawOptionPillRows(startX, innerW, row1Y, row2Y, pillH) {
+    const t = T();
+    const compact = innerW < 340;
+    const labelW = compact ? 72 : 90;
+    const pillsX = startX + labelW;
+    const pillsW = innerW - labelW;
+    const gap = 6;
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#93c5fd";
+    ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.optLanguageLabel, startX, row1Y + pillH * 0.5);
+    ctx.fillText(t.optCarolsLabel, startX, row2Y + pillH * 0.5);
+
+    // Row 1: Language [ENGLISH] [NORSK]
+    const langOpts = [
+      { id: "lang_en", val: "en", label: t.optLangEn },
+      { id: "lang_no", val: "no", label: t.optLangNo },
+    ];
+    const langBtnW = (pillsW - gap) * 0.5;
+    for (let i = 0; i < langOpts.length; i++) {
+      const opt = langOpts[i];
+      const bx = pillsX + i * (langBtnW + gap);
+      const active = currentLang === opt.val;
+      drawRoundRect(bx, row1Y, langBtnW, pillH, 8);
+      ctx.fillStyle = active ? "rgba(30, 64, 110, 0.96)" : "rgba(15, 29, 50, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = active ? "#fde047" : "rgba(148, 197, 255, 0.35)";
+      ctx.lineWidth = active ? 2 : 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = active ? "#fde047" : "#cbd5e1";
+      ctx.font = "bold 11px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(opt.label, bx + langBtnW * 0.5, row1Y + pillH * 0.5 + 0.5);
+
+      overlayButtons.push({
+        id: opt.id,
+        x: bx,
+        y: row1Y,
+        w: langBtnW,
+        h: pillH,
+        onClick: () => setLanguage(opt.val, true),
+      });
+    }
+
+    // Row 2: Songbook [ENGLISH] [NORWEGIAN] [MIX]
+    const songOpts = [
+      { id: "songs_en", val: "en", label: compact ? "EN" : t.optSongsEn },
+      { id: "songs_no", val: "no", label: compact ? "NO" : t.optSongsNo },
+      { id: "songs_mix", val: "mix", label: compact ? (currentLang === "no" ? "MIKS" : "MIX") : t.optSongsMix },
+    ];
+    const songBtnW = (pillsW - gap * 2) / 3;
+    for (let i = 0; i < songOpts.length; i++) {
+      const opt = songOpts[i];
+      const bx = pillsX + i * (songBtnW + gap);
+      const active = currentSongbook === opt.val;
+      drawRoundRect(bx, row2Y, songBtnW, pillH, 8);
+      ctx.fillStyle = active ? "rgba(21, 94, 63, 0.92)" : "rgba(15, 29, 50, 0.85)";
+      ctx.fill();
+      ctx.strokeStyle = active ? "#fde047" : "rgba(148, 197, 255, 0.35)";
+      ctx.lineWidth = active ? 2 : 1.3;
+      ctx.stroke();
+
+      ctx.fillStyle = active ? "#fef08a" : "#cbd5e1";
+      ctx.font = compact
+        ? "bold 10.5px ui-monospace, Menlo, monospace"
+        : "bold 10.5px ui-monospace, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(opt.label, bx + songBtnW * 0.5, row2Y + pillH * 0.5 + 0.5);
+
+      overlayButtons.push({
+        id: opt.id,
+        x: bx,
+        y: row2Y,
+        w: songBtnW,
+        h: pillH,
+        onClick: () => setSongbook(opt.val, true),
+      });
+    }
     ctx.restore();
   }
 
@@ -2024,6 +2267,13 @@
     overlayButtons = [];
     const cabin = carolSession.cabin;
     if (!cabin) return;
+
+    const t = T();
+    const loc = LVL.getCabinLocale(
+      cabin,
+      currentLang,
+      carolSession.songbookUsed || currentSongbook
+    );
 
     ctx.fillStyle = "rgba(6, 13, 25, 0.68)";
     ctx.fillRect(0, 0, W, H);
@@ -2043,34 +2293,31 @@
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Header
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = won ? "#fde047" : "#fdba74";
     ctx.font = "bold 20px ui-monospace, Menlo, monospace";
     const headline =
       carolSession.earnedStars === 3
-        ? "★★★ JULEBUKK-MESTER! ★★★"
+        ? t.result3Stars
         : carolSession.earnedStars === 2
-        ? "★★ FLOTT JULESANG! ★★"
+        ? t.result2Stars
         : carolSession.earnedStars === 1
-        ? "★ KOSELIG JULESANG! ★"
-        : "LITT RUSTEN JULEBUKK...";
+        ? t.result1Star
+        : t.result0Stars;
     ctx.fillText(headline, W * 0.5, cardY + 18);
 
-    // Occupant reaction quote
     const quote =
       carolSession.earnedStars === 3
-        ? cabin.praisePerfect
+        ? loc.praisePerfect
         : carolSession.earnedStars >= 1
-        ? cabin.praiseGood
-        : cabin.tryAgainLine;
+        ? loc.praiseGood
+        : loc.tryAgainLine;
 
     ctx.fillStyle = "#dbeafe";
     ctx.font = "12px ui-monospace, Menlo, monospace";
     drawWrappedText(`"${quote}"`, W * 0.5, cardY + 48, cardW - 40, 16);
 
-    // Center Gift Showcase Box
     const boxW = cardW - 44;
     const boxH = 128;
     const boxX = cardX + 22;
@@ -2095,45 +2342,43 @@
     ctx.textAlign = "left";
     ctx.fillStyle = won ? "#4ade80" : "#fdba74";
     ctx.font = "bold 11px ui-monospace, Menlo, monospace";
-    ctx.fillText(
-      won ? "GAVEPREMIE FRA HYTTA:" : "TRØSTEPREMIE (50%+ FOR GAVE):",
-      boxX + 124,
-      boxY + 22
-    );
+    ctx.fillText(won ? t.prizeHeaderWon : t.prizeHeaderLost, boxX + 124, boxY + 22);
 
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 18px ui-monospace, Menlo, monospace";
-    ctx.fillText(won ? cabin.gift.name : "En liten Klementin", boxX + 124, boxY + 44);
+    const prizeTitle = won ? loc.giftName : t.consolationName;
+    if (ctx.measureText(prizeTitle).width > boxW - 134) {
+      ctx.font = "bold 15px ui-monospace, Menlo, monospace";
+    }
+    ctx.fillText(prizeTitle, boxX + 124, boxY + 44);
 
     ctx.fillStyle = "#cbd5e1";
-    ctx.font = "12px ui-monospace, Menlo, monospace";
-    ctx.fillText(
-      won ? cabin.gift.desc : "Warm up your voice & try singing again!",
-      boxX + 124,
-      boxY + 72
-    );
+    ctx.font = "11.5px ui-monospace, Menlo, monospace";
+    ctx.fillText(won ? loc.giftDesc : t.consolationDesc, boxX + 124, boxY + 72);
 
     ctx.fillStyle = "#fde047";
     ctx.font = "bold 13px ui-monospace, Menlo, monospace";
-    ctx.fillText(`+${carolSession.totalPrizePoints} POENG`, boxX + 124, boxY + 96);
+    ctx.fillText(`+${carolSession.totalPrizePoints} ${t.pointsSuffix}`, boxX + 124, boxY + 96);
 
-    // Accuracy breakdown row
     ctx.textAlign = "center";
     ctx.fillStyle = "#e2f1ff";
-    ctx.font = "bold 12px ui-monospace, Menlo, monospace";
+    ctx.font = "bold 11.5px ui-monospace, Menlo, monospace";
     ctx.fillText(
-      `Julestemning: ${carolSession.harmonyPct}%  •  Perfekt: ${carolSession.perfectCount}  •  Bra: ${carolSession.goodCount}  •  Surt: ${carolSession.missCount}`,
+      fmt(t.breakdownLine, {
+        pct: carolSession.harmonyPct,
+        p: carolSession.perfectCount,
+        g: carolSession.goodCount,
+        m: carolSession.missCount,
+      }),
       W * 0.5,
       cardY + 240
     );
 
-    // Action Buttons
     const btnY = cardY + cardH - 64;
     const btnH = 44;
     const btnGap = 12;
     const btnW = (cardW - 44 - btnGap) * 0.5;
 
-    // Retry button
     const retryX = cardX + 22;
     drawRoundRect(retryX, btnY, btnW, btnH, 11);
     ctx.fillStyle = won ? "#1e3a5f" : "#b91c1c";
@@ -2145,7 +2390,7 @@
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 13px ui-monospace, Menlo, monospace";
     ctx.textBaseline = "middle";
-    ctx.fillText("[T] SYNG IGJEN", retryX + btnW * 0.5, btnY + btnH * 0.5);
+    ctx.fillText(t.btnRetry, retryX + btnW * 0.5, btnY + btnH * 0.5);
 
     overlayButtons.push({
       id: "retry",
@@ -2156,7 +2401,6 @@
       onClick: () => closeResultOverlay(true),
     });
 
-    // Continue button
     const contX = retryX + btnW + btnGap;
     drawRoundRect(contX, btnY, btnW, btnH, 11);
     ctx.fillStyle = won ? "#15803d" : "#1e3a5f";
@@ -2166,7 +2410,7 @@
     ctx.stroke();
 
     ctx.fillStyle = "#fef9c3";
-    ctx.fillText("[SPACE] VIDERE →", contX + btnW * 0.5, btnY + btnH * 0.5);
+    ctx.fillText(t.btnContinue, contX + btnW * 0.5, btnY + btnH * 0.5);
 
     overlayButtons.push({
       id: "continue",
@@ -2180,6 +2424,7 @@
 
   function drawFinaleOverlay() {
     overlayButtons = [];
+    const t = T();
     ctx.fillStyle = "rgba(6, 13, 25, 0.78)";
     ctx.fillRect(0, 0, W, H);
 
@@ -2199,18 +2444,13 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#fde047";
-    ctx.font = "bold 21px ui-monospace, Menlo, monospace";
-    ctx.fillText("GODT NYTT ÅR, JULEBUKK-HELT!", W * 0.5, cardY + 15);
+    ctx.font = "bold 20px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.finaleTitle, W * 0.5, cardY + 15);
 
     ctx.fillStyle = "#dbeafe";
-    ctx.font = "12px ui-monospace, Menlo, monospace";
-    ctx.fillText(
-      "You sang across the entire hyttefelt and won all 8 Norwegian holiday gifts!",
-      W * 0.5,
-      cardY + 42
-    );
+    ctx.font = "11.5px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.finaleSub, W * 0.5, cardY + 42);
 
-    // 4x2 Showcase Grid of all 8 Norwegian Gift Prizes!
     const cols = 4;
     const cellW = (cardW - 52) / cols;
     const cellH = Math.min(84, Math.floor((cardH - 178) * 0.5));
@@ -2219,6 +2459,7 @@
 
     for (let i = 0; i < LVL.CABINS.length; i++) {
       const c = LVL.CABINS[i];
+      const loc = LVL.getCabinLocale(c, currentLang, currentSongbook);
       const prog = cabinProgress[c.id] || { stars: 1 };
       const col = i % cols;
       const row = Math.floor(i / cols);
@@ -2235,8 +2476,8 @@
       SPR.drawGiftIcon(ctx, cx, cy + cellH * 0.36, c.gift.id, Math.min(34, cellH * 0.42), time);
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = "bold 10px ui-monospace, Menlo, monospace";
-      ctx.fillText(c.gift.name, cx, cy + cellH - 28);
+      ctx.font = "bold 9.5px ui-monospace, Menlo, monospace";
+      ctx.fillText(loc.giftName, cx, cy + cellH - 28);
 
       ctx.fillStyle = "#fde047";
       ctx.font = "bold 11px ui-monospace, Menlo, monospace";
@@ -2246,9 +2487,10 @@
     const statsY = gridY + cellH * 2 + 20;
     const totalStars = getTotalStarsCount();
     ctx.fillStyle = "#fde047";
-    ctx.font = "bold 14px ui-monospace, Menlo, monospace";
+    ctx.font = "bold 13.5px ui-monospace, Menlo, monospace";
     ctx.fillText(
-      `TOTAL SCORE: ${player.score}   •   STARS: ★ ${totalStars} / 24${newBestScore ? "   •   NY REKORD!" : ""}`,
+      fmt(t.finaleStats, { score: player.score, stars: totalStars }) +
+        (newBestScore ? t.newRecordTag : ""),
       W * 0.5,
       statsY
     );
@@ -2256,12 +2498,11 @@
     ctx.fillStyle = "#93c5fd";
     ctx.font = "11px ui-monospace, Menlo, monospace";
     ctx.fillText(
-      `Best Record: ${bestRecord.score} pts  (${bestRecord.stars}/24 ★)`,
+      fmt(t.bestRecordFinale, { score: bestRecord.score, stars: bestRecord.stars }),
       W * 0.5,
       statsY + 21
     );
 
-    // Buttons: Keep Roaming vs Play Again
     const btnY = cardY + cardH - 56;
     const btnH = 44;
     const btnGap = 14;
@@ -2278,7 +2519,7 @@
     ctx.fillStyle = "#fef9c3";
     ctx.font = "bold 12px ui-monospace, Menlo, monospace";
     ctx.textBaseline = "middle";
-    ctx.fillText("[SPACE] KEEP ROAMING", roamX + btnW * 0.5, btnY + btnH * 0.5);
+    ctx.fillText(t.btnKeepRoaming, roamX + btnW * 0.5, btnY + btnH * 0.5);
 
     overlayButtons.push({
       id: "roam",
@@ -2301,7 +2542,7 @@
     ctx.stroke();
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("[R] NEW ROMJUL NIGHT", restartX + btnW * 0.5, btnY + btnH * 0.5);
+    ctx.fillText(t.btnNewNight, restartX + btnW * 0.5, btnY + btnH * 0.5);
 
     overlayButtons.push({
       id: "restart",
@@ -2315,14 +2556,16 @@
 
   function drawTitleOverlay() {
     overlayButtons = [];
+    const t = T();
     ctx.fillStyle = "rgba(7, 15, 29, 0.56)";
     ctx.fillRect(0, 0, W, H);
 
     const availH = H - hudTopOffset - 12;
     const cardW = Math.min(W - 28, 500);
-    const cardH = Math.min(availH, 360);
+    const cardH = Math.min(availH, 404);
     const cardX = (W - cardW) * 0.5;
     const cardY = hudTopOffset + Math.max(4, (availH - cardH) * 0.5);
+    const tight = cardH < 378;
 
     drawRoundRect(cardX, cardY, cardW, cardH, 22);
     ctx.fillStyle = "rgba(12, 25, 45, 0.94)";
@@ -2331,51 +2574,60 @@
     ctx.lineWidth = 2.6;
     ctx.stroke();
 
-    // Decorative gift icons flanking header
-    SPR.drawGiftIcon(ctx, cardX + 46, cardY + 42, "halmbukk", 34, time);
-    SPR.drawGiftIcon(ctx, cardX + cardW - 46, cardY + 42, "selbuvotter", 34, time);
+    SPR.drawGiftIcon(ctx, cardX + 42, cardY + 38, "halmbukk", 32, time);
+    SPR.drawGiftIcon(ctx, cardX + cardW - 42, cardY + 38, "selbuvotter", 32, time);
 
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillStyle = "#fde047";
-    ctx.font = "bold 24px ui-monospace, Menlo, monospace";
-    ctx.fillText("ROMJULENS JULEBUKK", W * 0.5, cardY + 20);
+    ctx.font = tight
+      ? "bold 20px ui-monospace, Menlo, monospace"
+      : "bold 23px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.titleHeading, W * 0.5, cardY + 16);
 
     ctx.fillStyle = "#93c5fd";
-    ctx.font = "bold 11px ui-monospace, Menlo, monospace";
-    ctx.fillText("NORWEGIAN HYTTEFELT CAROLING ADVENTURE", W * 0.5, cardY + 50);
+    ctx.font = "bold 10.5px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.titleSubheading, W * 0.5, cardY + 44);
 
-    const lines = [
-      "1. Stroll the snowy mountain hyttefelt by lantern light.",
-      "2. Knock on all 8 cozy cabin doors to go Julebukk!",
-      "3. Sing classic Norwegian Christmas carols on beat",
-      "   (← ↓ ↑ → / WASD / 1-4 / Tap Carol Bells).",
-      "4. Hit 50%+ harmony to win each hytte's gift prize!",
-    ];
-
+    const lines = t.titleRules || [];
+    const ruleStartY = tight ? cardY + 68 : cardY + 74;
+    const ruleStep = tight ? 19 : 21;
     ctx.fillStyle = "#e2f1ff";
-    ctx.font = "12.5px ui-monospace, Menlo, monospace";
+    ctx.font = tight
+      ? "11.5px ui-monospace, Menlo, monospace"
+      : "12px ui-monospace, Menlo, monospace";
     for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], W * 0.5, cardY + 88 + i * 24);
+      ctx.fillText(lines[i], W * 0.5, ruleStartY + i * ruleStep);
     }
+
+    // Start CTA Button at bottom
+    const btnW = Math.min(cardW - 56, 290);
+    const btnH = tight ? 42 : 46;
+    const btnX = (W - btnW) * 0.5;
+    const btnY = cardY + cardH - btnH - 14;
+
+    // Language & Carol Songbook Selector Pills above Start Button
+    const pillH = tight ? 26 : 29;
+    const row2Y = btnY - pillH - 10;
+    const row1Y = row2Y - pillH - 6;
 
     if (bestRecord.score > 0) {
       ctx.fillStyle = "#fbbf24";
-      ctx.font = "bold 12px ui-monospace, Menlo, monospace";
+      ctx.font = "bold 11.5px ui-monospace, Menlo, monospace";
       ctx.fillText(
-        `Best Record: ${bestRecord.score} pts • ${bestRecord.gifts}/8 Gifts • ★ ${bestRecord.stars}/24`,
+        fmt(t.bestRecordTitle, {
+          score: bestRecord.score,
+          gifts: bestRecord.gifts,
+          stars: bestRecord.stars,
+        }),
         W * 0.5,
-        cardY + 228
+        row1Y - 22
       );
     }
 
-    // Start CTA Button
-    const btnW = Math.min(cardW - 56, 280);
-    const btnH = 48;
-    const btnX = (W - btnW) * 0.5;
-    const btnY = cardY + cardH - 72;
-    const pulse = 1 + Math.sin(time * 4.5) * 0.02;
+    drawOptionPillRows(cardX + 24, cardW - 48, row1Y, row2Y, pillH);
 
+    const pulse = 1 + Math.sin(time * 4.5) * 0.02;
     ctx.save();
     ctx.translate(W * 0.5, btnY + btnH * 0.5);
     ctx.scale(pulse, pulse);
@@ -2387,9 +2639,9 @@
     ctx.stroke();
 
     ctx.fillStyle = "#fef9c3";
-    ctx.font = "bold 15px ui-monospace, Menlo, monospace";
+    ctx.font = "bold 14.5px ui-monospace, Menlo, monospace";
     ctx.textBaseline = "middle";
-    ctx.fillText("GÅ JULEBUKK! (START) →", 0, 1);
+    ctx.fillText(t.btnStart, 0, 1);
     ctx.restore();
 
     overlayButtons.push({
@@ -2403,31 +2655,83 @@
   }
 
   function drawPauseOverlay() {
-    ctx.fillStyle = "rgba(6, 13, 25, 0.7)";
+    overlayButtons = [];
+    const t = T();
+    ctx.fillStyle = "rgba(6, 13, 25, 0.72)";
     ctx.fillRect(0, 0, W, H);
 
-    const bw = 290;
-    const bh = 140;
+    const bw = Math.min(W - 28, 410);
+    const bh = 236;
     const bx = (W - bw) * 0.5;
-    const by = (H - bh) * 0.5;
+    const by = Math.max(hudTopOffset + 8, (H - bh) * 0.5);
 
     drawRoundRect(bx, by, bw, bh, 18);
     ctx.fillStyle = "rgba(13, 27, 48, 0.96)";
     ctx.fill();
     ctx.strokeStyle = "#fde047";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
 
     ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    ctx.textBaseline = "top";
     ctx.fillStyle = "#fde047";
     ctx.font = "bold 20px ui-monospace, Menlo, monospace";
-    ctx.fillText("PAUSED", W * 0.5, by + 46);
+    ctx.fillText(t.pausedTitle, W * 0.5, by + 16);
 
     ctx.fillStyle = "#dbeafe";
-    ctx.font = "12px ui-monospace, Menlo, monospace";
-    ctx.fillText("Press [P] or Tap to Resume", W * 0.5, by + 84);
-    ctx.fillText("Press [R] to Restart Night", W * 0.5, by + 106);
+    ctx.font = "11.5px ui-monospace, Menlo, monospace";
+    ctx.fillText(t.pauseResumeHint, W * 0.5, by + 46);
+
+    // Language & Carol Songbook Selector Pills inside Pause Menu!
+    drawOptionPillRows(bx + 20, bw - 40, by + 76, by + 114, 30);
+
+    // Resume & Restart Action Buttons
+    const btnY = by + bh - 56;
+    const btnH = 40;
+    const gap = 12;
+    const actionW = (bw - 40 - gap) * 0.5;
+
+    const resumeX = bx + 20;
+    drawRoundRect(resumeX, btnY, actionW, btnH, 10);
+    ctx.fillStyle = "#15803d";
+    ctx.fill();
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#fef9c3";
+    ctx.font = "bold 12.5px ui-monospace, Menlo, monospace";
+    ctx.textBaseline = "middle";
+    ctx.fillText(t.btnResume, resumeX + actionW * 0.5, btnY + btnH * 0.5);
+
+    overlayButtons.push({
+      id: "resume",
+      x: resumeX,
+      y: btnY,
+      w: actionW,
+      h: btnH,
+      onClick: () => togglePause(),
+    });
+
+    const restartX = resumeX + actionW + gap;
+    drawRoundRect(restartX, btnY, actionW, btnH, 10);
+    ctx.fillStyle = "#b91c1c";
+    ctx.fill();
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(t.btnRestartShort, restartX + actionW * 0.5, btnY + btnH * 0.5);
+
+    overlayButtons.push({
+      id: "restart_pause",
+      x: restartX,
+      y: btnY,
+      w: actionW,
+      h: btnH,
+      onClick: () => resetGame(true),
+    });
   }
 
   function drawWrappedText(text, cx, startY, maxWidth, lineHeight) {
@@ -2476,15 +2780,16 @@
   // INPUTS & EVENT LISTENERS
   // =========================================================
   function togglePause() {
+    const t = T();
     if (mode === "explore" || mode === "carol") {
       pausedFromMode = mode;
       mode = "paused";
-      pauseBtn.textContent = "RESUME";
+      pauseBtn.textContent = t.resume;
       SFX.stopMusic();
       syncTouchVisibility();
     } else if (mode === "paused") {
       mode = pausedFromMode;
-      pauseBtn.textContent = "PAUSE";
+      pauseBtn.textContent = t.pause;
       if (mode === "explore") {
         SFX.startMusic(getGiftsWonCount() >= LVL.CABINS.length ? "finale" : "explore");
       }
@@ -2497,13 +2802,9 @@
     if (nearbyCabin) {
       startCarolAtCabin(nearbyCabin);
     } else {
-      // Friendly jingle & hint toward nearest cabin
+      const t = T();
       SFX.sleighbell(0, 0.035);
-      showBanner(
-        "WALK UP TO A HYTTE PORCH TO KNOCK!",
-        "Follow the golden glowing dots on the top-right hyttefelt map.",
-        2.2
-      );
+      showBanner(t.walkToPorchTitle, t.walkToPorchSub, 2.2);
     }
   }
 
@@ -2515,7 +2816,15 @@
 
     if (code === "KeyM") {
       const muted = SFX.toggleMute();
-      muteBtn.textContent = muted ? "SFX: OFF" : "SFX: ON";
+      muteBtn.textContent = muted ? T().sfxOff : T().sfxOn;
+      return;
+    }
+    if (code === "KeyL" && !e.repeat) {
+      cycleLanguage(true);
+      return;
+    }
+    if (code === "KeyC" && !e.repeat && mode !== "carol") {
+      cycleSongbook(true);
       return;
     }
     if (code === "KeyP" || code === "Escape") {
@@ -2613,17 +2922,7 @@
     SFX.init();
     const pt = toLogicalCoords(e.clientX, e.clientY);
 
-    if (mode === "title") {
-      resetGame(true);
-      return;
-    }
-
-    if (mode === "paused") {
-      togglePause();
-      return;
-    }
-
-    if (mode === "result" || mode === "finale") {
+    if (mode === "title" || mode === "paused" || mode === "result" || mode === "finale") {
       for (let i = 0; i < overlayButtons.length; i++) {
         const b = overlayButtons[i];
         if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -2635,7 +2934,6 @@
     }
 
     if (mode === "carol") {
-      // Multi-touch friendly Carol Bell button hits!
       for (let i = 0; i < carolSession.bellHitBoxes.length; i++) {
         const b = carolSession.bellHitBoxes[i];
         if (pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -2648,7 +2946,6 @@
 
     if (mode === "explore") {
       const worldPt = screenToWorld(pt.x, pt.y);
-      // Tapping directly on the nearby cabin (or knock prompt) knocks right away!
       if (
         nearbyCabin &&
         Math.abs(worldPt.x - nearbyCabin.x) < 95 &&
@@ -2688,6 +2985,22 @@
   canvas.addEventListener("lostpointercapture", endWalkPointer);
 
   // Header buttons
+  if (langBtn) {
+    langBtn.addEventListener("click", () => {
+      SFX.init();
+      cycleLanguage(true);
+      langBtn.blur();
+    });
+  }
+
+  if (songsBtn) {
+    songsBtn.addEventListener("click", () => {
+      SFX.init();
+      cycleSongbook(true);
+      songsBtn.blur();
+    });
+  }
+
   if (fullscreenBtn) {
     const canFullscreen = Boolean(
       document.fullscreenEnabled ||
@@ -2698,12 +3011,6 @@
     if (!canFullscreen) {
       fullscreenBtn.hidden = true;
     } else {
-      const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement;
-      const syncFullscreenBtn = () => {
-        const active = Boolean(getFullscreenEl());
-        fullscreenBtn.textContent = active ? "EXIT" : "FULL";
-        fullscreenBtn.setAttribute("aria-label", active ? "Exit Fullscreen" : "Enter Fullscreen");
-      };
       fullscreenBtn.addEventListener("click", () => {
         try {
           if (getFullscreenEl()) {
@@ -2726,13 +3033,12 @@
         syncFullscreenBtn();
         resizeCanvas();
       });
-      syncFullscreenBtn();
     }
   }
 
   muteBtn.addEventListener("click", () => {
     const muted = SFX.toggleMute();
-    muteBtn.textContent = muted ? "SFX: OFF" : "SFX: ON";
+    muteBtn.textContent = muted ? T().sfxOff : T().sfxOn;
     muteBtn.blur();
   });
 
@@ -2787,7 +3093,7 @@
 
   // Boot & Animation Loop
   buildHyttefeltWorld();
-  resizeCanvas();
+  syncDomLocale();
   resetGame(false);
   mode = "title";
   syncTouchVisibility();

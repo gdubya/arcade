@@ -646,6 +646,7 @@
       doorOpen = 0,
       isNearby = false,
       mood = "idle",
+      displayName = "",
     } = state || {};
 
     ctx.save();
@@ -875,7 +876,7 @@
     // Cabin Nameplate & Status Badge above roof
     const floatY = -96 + Math.sin(t * 3 + x * 0.02) * 2.5;
     ctx.font = "bold 11px ui-monospace, Menlo, monospace";
-    const label = cabin.name;
+    const label = displayName || cabin.name;
     const badgeW = Math.max(88, ctx.measureText(label).width + (stars > 0 ? 36 : 28));
 
     roundRect(ctx, -badgeW * 0.5, floatY - 11, badgeW, 22, 11);
