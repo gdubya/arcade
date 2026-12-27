@@ -77,16 +77,28 @@
     transform: scale(1.08);
   }
 
-  /* Clock Pill & Popover */
-  #clockPill {
+  /* Top-Right HUD Group */
+  #topRightHud {
+    position: fixed;
     top: max(14px, env(safe-area-inset-top));
     right: max(14px, env(safe-area-inset-right));
+    z-index: 22;
+    display: flex; align-items: center; gap: 8px;
+  }
+  #topRightHud .hud-pill {
+    position: static;
+  }
+
+  /* Clock Pill & Popover */
+  #clockPill {
+    min-height: 42px;
     padding: 8px 14px;
     display: flex; align-items: center; gap: 8px;
-    cursor: pointer; font-size: 13px; font-weight: 600;
+    cursor: pointer; font-size: 14px; font-weight: 600;
   }
   #clockPill:hover { background: rgba(30, 40, 62, 0.88); }
-  #clockPill.pulse-hint {
+  #clockPill.pulse-hint,
+  .preset-btn.pulse-hint {
     border-color: #93c5fd;
     box-shadow: 0 0 0 4px rgba(147, 197, 253, 0.35), 0 0 22px rgba(147, 197, 253, 0.75);
     animation: clockPulse 1.4s ease-in-out infinite;
@@ -98,10 +110,10 @@
 
   #clockPanel {
     position: fixed;
-    top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+    top: calc(max(14px, env(safe-area-inset-top)) + 56px);
     right: max(14px, env(safe-area-inset-right));
     z-index: 25;
-    width: 268px; padding: 14px 16px;
+    width: 280px; padding: 14px 16px;
     background: rgba(18, 24, 38, 0.92);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     border: 1px solid rgba(255,255,255,0.2);
@@ -115,7 +127,7 @@
     margin-bottom: 10px; font-size: 13px; color: #e2e8f0;
   }
   #timeSlider {
-    width: 100%; height: 28px;
+    width: 100%; height: 32px;
     accent-color: #fbbf24; cursor: pointer; margin: 4px 0 12px;
   }
   .preset-grid {
@@ -124,8 +136,9 @@
   .preset-btn, .live-btn {
     border: 1px solid rgba(255,255,255,0.18);
     background: rgba(255,255,255,0.08);
-    color: #f8fafc; border-radius: 10px;
-    padding: 9px 10px; font-size: 13px; font-weight: 600;
+    color: #f8fafc; border-radius: 12px;
+    min-height: 44px;
+    padding: 10px 12px; font-size: 14px; font-weight: 600;
     cursor: pointer; transition: background 0.15s;
   }
   .preset-btn:hover, .live-btn:hover { background: rgba(255,255,255,0.18); }
@@ -136,13 +149,97 @@
     color: #fef3c7;
   }
 
-  /* Sound toggle */
+  /* Guide & Sound toggles */
+  #guideBtn {
+    min-height: 42px;
+    padding: 0 14px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    cursor: pointer; font-size: 14px; font-weight: 600;
+    color: #e2e8f0;
+  }
+  #guideBtn.active {
+    border-color: rgba(253, 224, 71, 0.65);
+    background: rgba(251, 191, 36, 0.2);
+    color: #fef3c7;
+  }
+  #guideBtn:hover { background: rgba(30, 40, 62, 0.88); }
+  #guideBtn.active:hover { background: rgba(251, 191, 36, 0.3); }
+
   #soundBtn {
-    top: max(14px, env(safe-area-inset-top));
-    right: calc(max(14px, env(safe-area-inset-right)) + 122px);
-    width: 38px; height: 38px;
+    width: 42px; height: 42px;
     display: flex; align-items: center; justify-content: center;
-    cursor: pointer; font-size: 16px;
+    cursor: pointer; font-size: 17px;
+  }
+
+  /* Guided Tutorial Card (sized for comfortable iPad reading & tapping) */
+  #guideCard {
+    position: fixed;
+    top: calc(max(14px, env(safe-area-inset-top)) + 58px);
+    left: max(14px, env(safe-area-inset-left));
+    z-index: 21;
+    width: min(376px, calc(100vw - 28px));
+    padding: 14px 16px 15px;
+    border-radius: 20px;
+    background: rgba(18, 24, 38, 0.88);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(253, 224, 71, 0.42);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.36);
+    color: #f8fafc;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  #guideCard.hidden {
+    display: none;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .guide-header {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 8px;
+  }
+  #guideStepLabel {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.45px;
+    text-transform: uppercase;
+    color: #fde68a;
+  }
+  #stopGuideBtn {
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    background: rgba(255, 255, 255, 0.1);
+    color: #f1f5f9;
+    border-radius: 999px;
+    min-height: 36px;
+    padding: 7px 14px;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  #stopGuideBtn:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+  }
+  #guideTitle {
+    font-size: 16.5px; font-weight: 700; color: #fef3c7;
+    margin-bottom: 5px;
+  }
+  #guideText {
+    font-size: 14.5px; line-height: 1.5; color: #e2e8f0;
+  }
+  #guideProgress {
+    display: inline-block;
+    margin-top: 10px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12.5px; font-weight: 600;
+    background: rgba(253, 224, 71, 0.16);
+    border: 1px solid rgba(253, 224, 71, 0.35);
+    color: #fef08a;
+  }
+  #guideProgress.empty { display: none; }
+  .start-note {
+    margin-top: 14px;
+    margin-bottom: 0 !important;
+    font-size: 13px !important;
+    color: #cbd5e1 !important;
   }
 
   /* Toast Banner */
@@ -263,12 +360,30 @@
     75% { transform: scale(1.1); }
   }
 
+  @media (hover: none) and (pointer: coarse) {
+    #controlsHint { display: none; }
+    #guideBtn, #soundBtn, #clockPill { min-height: 44px; }
+    #soundBtn { width: 44px; height: 44px; }
+  }
+
   @media (max-width: 640px) {
     #controlsHint { display: none; }
     #minimap { width: 96px; height: 96px; }
-    #soundBtn { right: calc(max(14px, env(safe-area-inset-right)) + 114px); }
-    #topLeftHud { padding: 6px 10px; gap: 6px; }
-    #zoneBadge { font-size: 12px; }
+    #topRightHud { gap: 5px; }
+    #guideBtn { width: 38px; min-height: 38px; height: 38px; padding: 0; font-size: 15px; }
+    .guide-btn-label { display: none; }
+    #soundBtn { width: 38px; min-height: 38px; height: 38px; font-size: 15px; }
+    #clockPill { min-height: 38px; padding: 6px 10px; font-size: 12px; gap: 5px; }
+    #topLeftHud { padding: 6px 9px; gap: 6px; max-width: calc(100vw - 176px); }
+    #zoneBadge { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+    .lantern-row { gap: 4px; padding-left: 6px; }
+    .lantern-icon { width: 22px; height: 22px; font-size: 12px; }
+    #guideCard {
+      top: calc(max(14px, env(safe-area-inset-top)) + 50px);
+      padding: 11px 13px 12px;
+    }
+    #guideTitle { font-size: 14.5px; }
+    #guideText { font-size: 13px; }
   }
 </style>
 </head>
@@ -286,14 +401,28 @@
   </div>
 </div>
 
-<!-- Sound Button -->
-<button id="soundBtn" class="hud-pill" type="button" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+<!-- Top-Right HUD -->
+<div id="topRightHud">
+  <button id="guideBtn" class="hud-pill active" type="button" aria-label="Toggle Guided Tutorial" aria-pressed="true" title="Toggle Guided Tutorial">
+    <span aria-hidden="true">🧭</span><span class="guide-btn-label">Guide</span>
+  </button>
+  <button id="soundBtn" class="hud-pill" type="button" aria-label="Toggle Sound" title="Toggle Sound">🔊</button>
+  <button id="clockPill" class="hud-pill" type="button" aria-label="Time of Day">
+    <span id="clockIcon">☀️</span>
+    <span id="clockText">12:00</span>
+  </button>
+</div>
 
-<!-- Clock Override Pill -->
-<button id="clockPill" class="hud-pill" type="button" aria-label="Time of Day">
-  <span id="clockIcon">☀️</span>
-  <span id="clockText">12:00</span>
-</button>
+<!-- Guided Tutorial Card -->
+<aside id="guideCard" class="hidden" aria-live="polite">
+  <div class="guide-header">
+    <span id="guideStepLabel">🧭 Guide</span>
+    <button id="stopGuideBtn" type="button" aria-label="Stop Guided Tutorial">Stop Guide ✕</button>
+  </div>
+  <div id="guideTitle"></div>
+  <div id="guideText"></div>
+  <div id="guideProgress" class="empty"></div>
+</aside>
 
 <!-- Clock Override Popover -->
 <div id="clockPanel">
@@ -306,7 +435,7 @@
     <button class="preset-btn" type="button" data-hour="6.5">🌅 Dawn</button>
     <button class="preset-btn" type="button" data-hour="12.5">☀️ Noon</button>
     <button class="preset-btn" type="button" data-hour="18.2">🌇 Sunset</button>
-    <button class="preset-btn" type="button" data-hour="22.0">🌙 Night</button>
+    <button id="nightPresetBtn" class="preset-btn" type="button" data-hour="22.0">🌙 Night</button>
   </div>
   <button id="liveTimeBtn" class="live-btn" type="button">🕒 Use Live Time</button>
 </div>
@@ -328,7 +457,11 @@
     <div class="season-dots">🌸 ☀️ 🍂 ❄️</div>
     <h1>Seasons of Joy</h1>
     <p>Wander through four gentle seasonal worlds, meet friendly woodland creatures, and awaken all four Seasonal Lanterns to open the Wishing Sanctuary.</p>
-    <button id="startBtn" class="btn-primary" type="button">Begin Journey ✨</button>
+    <div class="btn-row">
+      <button id="startGuidedBtn" class="btn-primary" type="button">Begin with Guide ✨</button>
+      <button id="startFreeBtn" class="btn-secondary" type="button">Play Without Guide</button>
+    </div>
+    <p class="start-note">You can stop or turn the guide back on anytime using 🧭 in the top-right.</p>
   </div>
 </div>
 
@@ -399,20 +532,40 @@
   // WEB AUDIO (iOS / iPadOS unlock-safe)
   // =========================================================
   let audioCtx = null;
+  let audioUnlocked = false;
   let soundEnabled = true;
 
   function initAudio() {
     if (!soundEnabled) return;
     try {
+      if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (_) {}
+    try {
       if (!audioCtx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (AC) audioCtx = new AC();
       }
-      if (audioCtx && audioCtx.state === 'suspended') {
-        audioCtx.resume();
+      if (audioCtx && (audioCtx.state === 'suspended' || audioCtx.state === 'interrupted')) {
+        audioCtx.resume().catch(() => {});
+      }
+      if (audioCtx && !audioUnlocked) {
+        const buf = audioCtx.createBuffer(1, 1, 22050);
+        const src = audioCtx.createBufferSource();
+        src.buffer = buf;
+        src.connect(audioCtx.destination);
+        src.start(0);
+        audioUnlocked = true;
       }
     } catch (_) {}
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && gameStarted && soundEnabled && audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  });
 
   function playTone(freq, duration = 0.45, type = 'sine', vol = 0.12, delay = 0) {
     if (!soundEnabled) return;
@@ -481,10 +634,34 @@
   // =========================================================
   // GAME STATE
   // =========================================================
+  const GUIDE_STORAGE_KEY = 'seasons_of_joy_guide_v1';
   let gameStarted = false;
   let finaleShown = false;
   let clockOverride = null; // null = live time, else float 0..24
   let timeNow = 0;
+  let sanctuaryHintCooldown = 0;
+
+  function loadGuidePref() {
+    try {
+      const val = localStorage.getItem(GUIDE_STORAGE_KEY);
+      if (val === 'off') return false;
+      if (val === 'on') return true;
+    } catch (_) {}
+    return true;
+  }
+
+  function saveGuidePref(enabled) {
+    try {
+      localStorage.setItem(GUIDE_STORAGE_KEY, enabled ? 'on' : 'off');
+    } catch (_) {}
+  }
+
+  const tutorial = {
+    enabled: loadGuidePref(),
+    hasMoved: false,
+    lastKey: '',
+    currentStep: null
+  };
 
   const tiles = [];
   let props = [];
@@ -750,7 +927,8 @@
     playIndex: 0,
     playTimer: 0,
     stepCooldown: 0,
-    lastSteppedId: -1
+    lastSteppedId: -1,
+    mistakesInRound: 0
   };
 
   function generateBirdsongSequence(roundNum) {
@@ -772,6 +950,7 @@
 
   function startBirdsongRound(roundNum) {
     springPuzzle.round = roundNum;
+    springPuzzle.mistakesInRound = 0;
     springPuzzle.sequence = generateBirdsongSequence(roundNum);
     springPuzzle.inputIndex = 0;
     springPuzzle.state = 'playing';
@@ -796,6 +975,10 @@
 
   function triggerBirdsongStone(stoneId) {
     const st = springPuzzle.stones[stoneId];
+    if (springPuzzle.state === 'playing') {
+      showToast('🌸 Wait for the stones to finish singing, then repeat the melody!', 2200);
+      return;
+    }
     st.litTimer = 0.55;
     playTone(st.freq, 0.5, 'sine', 0.14);
     spawnRipple(st.x, st.y, st.color);
@@ -827,6 +1010,7 @@
         }
       }
     } else {
+      springPuzzle.mistakesInRound++;
       playTone(246.94, 0.35, 'triangle', 0.09);
       showToast('🌸 Almost! Listen again and follow the glowing ripples.', 2600);
       replayBirdsong();
@@ -1106,6 +1290,7 @@
 
     springPuzzle.round = 0;
     springPuzzle.encoreLevel = 0;
+    springPuzzle.mistakesInRound = 0;
     springPuzzle.sequence = [];
     springPuzzle.inputIndex = 0;
     springPuzzle.state = 'idle';
@@ -1203,6 +1388,312 @@
   }
 
   // =========================================================
+  // GUIDED TUTORIAL ENGINE (Context-Aware, iPad-Friendly & Stoppable)
+  // =========================================================
+  const guideCardEl = document.getElementById('guideCard');
+  const guideBtnEl = document.getElementById('guideBtn');
+  const guideStepLabelEl = document.getElementById('guideStepLabel');
+  const guideTitleEl = document.getElementById('guideTitle');
+  const guideTextEl = document.getElementById('guideText');
+  const guideProgressEl = document.getElementById('guideProgress');
+  const clockPill = document.getElementById('clockPill');
+  const clockPanel = document.getElementById('clockPanel');
+  const timeSlider = document.getElementById('timeSlider');
+  const clockModeLabel = document.getElementById('clockModeLabel');
+  const nightPresetBtnEl = document.getElementById('nightPresetBtn');
+
+  function setGuideEnabled(enabled, announce = false) {
+    tutorial.enabled = Boolean(enabled);
+    saveGuidePref(tutorial.enabled);
+    guideBtnEl.classList.toggle('active', tutorial.enabled);
+    guideBtnEl.setAttribute('aria-pressed', tutorial.enabled ? 'true' : 'false');
+    if (!tutorial.enabled) {
+      guideCardEl.classList.add('hidden');
+      tutorial.currentStep = null;
+      tutorial.lastKey = '';
+      clockPill.classList.remove('pulse-hint');
+      nightPresetBtnEl.classList.remove('pulse-hint');
+      if (announce) {
+        showToast('🧭 Guide turned off. Tap 🧭 in the top-right anytime to turn it back on.', 3400);
+      }
+    } else {
+      if (gameStarted) {
+        guideCardEl.classList.remove('hidden');
+        tutorial.lastKey = '';
+        updateGuideUI(getCurrentHour());
+      }
+      if (announce) {
+        showToast('🧭 Guide enabled! Follow the golden arrow and tips.', 2600);
+      }
+    }
+  }
+
+  function getActiveGuideSeason() {
+    const z = getZone(player.x, player.y);
+    if (!lanterns[z]) return z;
+    const order = ['spring', 'summer', 'autumn', 'winter'];
+    for (const s of order) {
+      if (!lanterns[s]) return s;
+    }
+    return null;
+  }
+
+  function computeGuideStep(hour) {
+    const litCount = Object.values(lanterns).filter(Boolean).length;
+
+    if (!tutorial.hasMoved) {
+      return {
+        key: 'move',
+        stepTag: '🧭 Guide · Getting Started',
+        title: 'Walk to the Pink Stone Ring',
+        text: 'Tap anywhere on the ground — or hold and drag your finger — to walk. Follow the golden arrow down the path to begin in Spring Meadow.',
+        progress: `Lanterns lit: ${litCount} / 4`,
+        target: { x: springPuzzle.center.x, y: springPuzzle.center.y, color: '#f9a8d4' },
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    if (finaleShown) {
+      return {
+        key: 'complete',
+        stepTag: '🧭 Guide · Complete',
+        title: 'All Four Lanterns Awakened!',
+        text: 'Enjoy wandering the four seasons! You can greet woodland friends, change the time of day with the Clock, or tap the pink Spring stone for Encore songs.',
+        progress: '4 / 4 Lanterns Lit ✨',
+        target: null,
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    if (litCount === 4) {
+      return {
+        key: 'sanctuary',
+        stepTag: '🧭 Guide · Final Step',
+        title: 'Visit the Wishing Sanctuary',
+        text: 'All four Seasonal Lanterns are glowing! Follow the golden arrow to the Wishing Sanctuary in the southeast corner of Winter Crystal Glade.',
+        progress: '4 / 4 Lanterns Lit ✨',
+        target: { x: SANCTUARY_POS.x, y: SANCTUARY_POS.y, color: '#fde047' },
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    const season = getActiveGuideSeason();
+
+    if (season === 'spring') {
+      const needsBridge = player.y > 29 && player.x < 27;
+      if (needsBridge) {
+        return {
+          key: 'spring-bridge',
+          stepTag: '🧭 Guide · 🌸 Spring Lantern',
+          title: 'Cross Back to Spring Meadow',
+          text: 'Walk north across the wooden bridge to reach the Birdsong Stones in Spring Meadow.',
+          progress: `Lanterns lit: ${litCount} / 4`,
+          target: { x: 16, y: 27.5, color: '#f9a8d4' },
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      const d = dist(player.x, player.y, springPuzzle.center.x, springPuzzle.center.y);
+      if (d > 5.8 && springPuzzle.state === 'idle') {
+        return {
+          key: 'spring-walk',
+          stepTag: '🧭 Guide · 🌸 Spring Lantern',
+          title: 'Find the Birdsong Stones',
+          text: 'Follow the golden arrow to the ring of four coloured stones in Spring Meadow.',
+          progress: `Lanterns lit: ${litCount} / 4`,
+          target: { x: springPuzzle.center.x, y: springPuzzle.center.y, color: '#f9a8d4' },
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      if (springPuzzle.state === 'playing') {
+        return {
+          key: `spring-play-${springPuzzle.round}`,
+          stepTag: '🧭 Guide · 🌸 Spring Lantern',
+          title: 'Listen & Watch the Stones',
+          text: 'Watch which coloured stones glow and chime. Wait for the melody to finish before tapping.',
+          progress: `Round ${springPuzzle.round + 1} of 3 (${springPuzzle.sequence.length} notes)`,
+          target: null,
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      if (springPuzzle.state === 'listening') {
+        const nextStoneId = springPuzzle.sequence[springPuzzle.inputIndex];
+        const nextStone = springPuzzle.stones[nextStoneId];
+        const showNudge = springPuzzle.mistakesInRound >= 1 && nextStone;
+        return {
+          key: `spring-listen-${springPuzzle.round}-${springPuzzle.inputIndex}-${showNudge ? 1 : 0}`,
+          stepTag: '🧭 Guide · 🌸 Spring Lantern',
+          title: 'Repeat the Melody',
+          text: showNudge
+            ? 'Tap the softly ringed stone next! You can also tap the pink center stone anytime to hear the melody again.'
+            : 'Tap the coloured stones directly in the same order they lit up! Need a reminder? Tap the pink center stone to hear it again.',
+          progress: `Round ${springPuzzle.round + 1} of 3 · Note ${springPuzzle.inputIndex + 1} of ${springPuzzle.sequence.length}`,
+          target: showNudge ? { x: nextStone.x, y: nextStone.y, color: nextStone.color, subtle: true } : null,
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      return {
+        key: `spring-idle-${springPuzzle.round}`,
+        stepTag: '🧭 Guide · 🌸 Spring Lantern',
+        title: 'Start the Birdsong Melody',
+        text: 'Tap the pink center stone to hear a short melody, then tap the outer stones in the same order to echo it back.',
+        progress: `Round ${Math.min(3, springPuzzle.round + 1)} of 3`,
+        target: { x: springPuzzle.center.x, y: springPuzzle.center.y, color: '#f9a8d4', pulseBeacon: true },
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    if (season === 'summer') {
+      const d = dist(player.x, player.y, summerPuzzle.lotus.x, summerPuzzle.lotus.y);
+      const aligned = summerPuzzle.pedestals.filter(p => p.dir === p.targetDir).length;
+      if (d > 6.8) {
+        return {
+          key: 'summer-walk',
+          stepTag: '🧭 Guide · ☀️ Summer Lantern',
+          title: 'Head to Summer Sunlit Grove',
+          text: 'Follow the path east (up-right) into Summer Sunlit Grove to find the four yellow Sunbeam Crystals.',
+          progress: `Lanterns lit: ${litCount} / 4`,
+          target: { x: summerPuzzle.lotus.x, y: summerPuzzle.lotus.y, color: '#fde047' },
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      const nextWrong = summerPuzzle.pedestals.find(p => p.dir !== p.targetDir);
+      return {
+        key: `summer-solve-${aligned}`,
+        stepTag: '🧭 Guide · ☀️ Summer Lantern',
+        title: 'Aim All 4 Sunbeams at the Lotus',
+        text: 'Tap any yellow crystal to turn its beam — each tap also turns the next crystal clockwise. Aim all 4 beams into the Golden Lotus in the middle! Tap ↺ Reset anytime to start fresh.',
+        progress: `Beams aimed at Lotus: ${aligned} / 4`,
+        target: nextWrong ? { x: nextWrong.x, y: nextWrong.y, color: '#fde047', pulseBeacon: true } : null,
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    if (season === 'autumn') {
+      const needsBridge = player.y < 27 && player.x < 27;
+      if (needsBridge) {
+        return {
+          key: 'autumn-bridge',
+          stepTag: '🧭 Guide · 🍂 Autumn Lantern',
+          title: 'Cross the Wooden Bridge',
+          text: 'Walk south over the wooden bridge into Autumn Amber Woods to meet a friendly glowing orange fox.',
+          progress: `Lanterns lit: ${litCount} / 4`,
+          target: { x: 16, y: 28.5, color: '#fb923c' },
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      if (autumnPuzzle.stage === 0) {
+        return {
+          key: 'autumn-meet',
+          stepTag: '🧭 Guide · 🍂 Autumn Lantern',
+          title: 'Say Hello to the Glowing Fox',
+          text: 'Walk right up to the glowing orange fox waiting near the bridge to begin a trail through the woods.',
+          progress: `Lanterns lit: ${litCount} / 4`,
+          target: { x: autumnPuzzle.foxX, y: autumnPuzzle.foxY, color: '#fb923c', pulseBeacon: true },
+          highlightClock: false,
+          highlightNight: false
+        };
+      }
+      return {
+        key: `autumn-stage-${autumnPuzzle.stage}`,
+        stepTag: '🧭 Guide · 🍂 Autumn Lantern',
+        title: 'Follow the Golden Leaves',
+        text: 'Walk along the sparkling golden maple leaves (ignore the dark red leaves) and walk up to the glowing fox when you find it!',
+        progress: `Fox stops found: ${autumnPuzzle.stage} of 3`,
+        target: { x: autumnPuzzle.foxX, y: autumnPuzzle.foxY, color: '#fb923c', pulseBeacon: true },
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+
+    // Winter
+    const dPond = dist(player.x, player.y, winterPuzzle.center.x, winterPuzzle.center.y);
+    if (dPond > 6.8) {
+      return {
+        key: 'winter-walk',
+        stepTag: '🧭 Guide · ❄️ Winter Lantern',
+        title: 'Visit Winter Crystal Glade',
+        text: 'Follow the snowy path southeast into Winter Crystal Glade to find the frozen mirror pond.',
+        progress: `Lanterns lit: ${litCount} / 4`,
+        target: { x: winterPuzzle.center.x, y: winterPuzzle.center.y, color: '#93c5fd' },
+        highlightClock: false,
+        highlightNight: false
+      };
+    }
+    if (!isNightOrTwilight(hour)) {
+      return {
+        key: 'winter-night',
+        stepTag: '🧭 Guide · ❄️ Winter Lantern',
+        title: 'Shift the Clock to Night',
+        text: 'These star stones only awaken under starlight! Tap the Clock button in the top-right corner, then tap 🌙 Night.',
+        progress: 'Waiting for Nighttime 🌙',
+        target: null,
+        highlightClock: true,
+        highlightNight: true
+      };
+    }
+    const nextStarId = winterPuzzle.constellation[winterPuzzle.progress];
+    const nextStar = winterPuzzle.stones[nextStarId];
+    return {
+      key: `winter-star-${winterPuzzle.round}-${winterPuzzle.progress}`,
+      stepTag: '🧭 Guide · ❄️ Winter Lantern',
+      title: 'Trace the Pond Constellation',
+      text: 'Look at the glowing pattern in the frozen pond. Tap the matching pulsing star stone around the edge next (the brightest white dot shows which star is next).',
+      progress: `Constellation ${winterPuzzle.round + 1} of 3 · Star ${winterPuzzle.progress + 1} of ${winterPuzzle.constellation.length}`,
+      target: nextStar ? { x: nextStar.x, y: nextStar.y, color: '#93c5fd', pulseBeacon: true } : null,
+      highlightClock: false,
+      highlightNight: false
+    };
+  }
+
+  function updateGuideUI(hour) {
+    if (!gameStarted || !tutorial.enabled) {
+      tutorial.currentStep = null;
+      nightPresetBtnEl.classList.remove('pulse-hint');
+      return;
+    }
+
+    const step = computeGuideStep(hour);
+    tutorial.currentStep = step;
+
+    if (step.highlightClock && !clockPanel.classList.contains('open')) {
+      clockPill.classList.add('pulse-hint');
+    } else if (!step.highlightClock) {
+      clockPill.classList.remove('pulse-hint');
+    }
+    nightPresetBtnEl.classList.toggle('pulse-hint', Boolean(step.highlightNight && clockPanel.classList.contains('open')));
+
+    if (step.key !== tutorial.lastKey) {
+      tutorial.lastKey = step.key;
+      guideStepLabelEl.textContent = step.stepTag;
+      guideTitleEl.textContent = step.title;
+      guideTextEl.textContent = step.text;
+      if (step.progress) {
+        guideProgressEl.textContent = step.progress;
+        guideProgressEl.classList.remove('empty');
+      } else {
+        guideProgressEl.textContent = '';
+        guideProgressEl.classList.add('empty');
+      }
+      guideCardEl.classList.remove('hidden');
+    }
+  }
+
+  // Sync initial guide toggle button visuals
+  guideBtnEl.classList.toggle('active', tutorial.enabled);
+  guideBtnEl.setAttribute('aria-pressed', tutorial.enabled ? 'true' : 'false');
+
+  // =========================================================
   // INPUT HANDLING (iPad Touch + Mouse + Keyboard)
   // =========================================================
   function bindButtonTap(el, handler) {
@@ -1220,26 +1711,40 @@
     });
   }
 
-  function startGame() {
+  function startGame(withGuide = tutorial.enabled) {
     if (gameStarted) return;
     gameStarted = true;
+    tutorial.hasMoved = false;
+    setGuideEnabled(withGuide, false);
     initAudio();
     document.getElementById('startOverlay').classList.add('hidden');
     playChord([392.0, 523.25, 659.25], 0.08, 0.7, 0.1);
-    showToast('🌸 Welcome! Tap or drag to walk and awaken all four Seasonal Lanterns.', 4200);
+    if (!tutorial.enabled) {
+      showToast('🌸 Welcome! Tap or drag to walk and awaken all four Seasonal Lanterns.', 4200);
+    } else {
+      updateGuideUI(getCurrentHour());
+    }
   }
 
-  bindButtonTap(document.getElementById('startBtn'), startGame);
+  bindButtonTap(document.getElementById('startGuidedBtn'), () => startGame(true));
+  bindButtonTap(document.getElementById('startFreeBtn'), () => startGame(false));
+  bindButtonTap(guideBtnEl, () => setGuideEnabled(!tutorial.enabled, true));
+  bindButtonTap(document.getElementById('stopGuideBtn'), () => setGuideEnabled(false, true));
+
   bindButtonTap(document.getElementById('keepExploringBtn'), () => {
     document.getElementById('birthdayOverlay').classList.add('hidden');
+    updateGuideUI(getCurrentHour());
   });
   bindButtonTap(document.getElementById('playAgainBtn'), () => {
     document.getElementById('birthdayOverlay').classList.add('hidden');
     finaleShown = false;
     player.x = 10.5; player.y = 10.5; player.target = null;
+    tutorial.hasMoved = false;
+    tutorial.lastKey = '';
     resetAllPuzzles();
     playChord([392.0, 523.25, 659.25], 0.08, 0.6, 0.1);
     showToast('✨ A brand-new journey begins with freshly randomized puzzles!', 3800);
+    updateGuideUI(getCurrentHour());
   });
 
   // Sound toggle
@@ -1254,15 +1759,11 @@
   });
 
   // Clock override UI
-  const clockPill = document.getElementById('clockPill');
-  const clockPanel = document.getElementById('clockPanel');
-  const timeSlider = document.getElementById('timeSlider');
-  const clockModeLabel = document.getElementById('clockModeLabel');
-
   bindButtonTap(clockPill, () => {
     clockPanel.classList.toggle('open');
     clockPill.classList.remove('pulse-hint');
     timeSlider.value = getCurrentHour().toFixed(2);
+    updateGuideUI(getCurrentHour());
   });
 
   timeSlider.addEventListener('input', () => {
@@ -1279,6 +1780,10 @@
       clockOverride = parseFloat(btn.dataset.hour);
       timeSlider.value = clockOverride;
       clockModeLabel.textContent = 'Custom Time';
+      clockPanel.classList.remove('open');
+      clockPill.classList.remove('pulse-hint');
+      nightPresetBtnEl.classList.remove('pulse-hint');
+      updateGuideUI(getCurrentHour());
     });
   });
 
@@ -1286,6 +1791,8 @@
     clockOverride = null;
     clockModeLabel.textContent = 'Live Clock';
     timeSlider.value = getCurrentHour().toFixed(2);
+    clockPanel.classList.remove('open');
+    updateGuideUI(getCurrentHour());
   });
 
   function closeClockIfOutside(target) {
@@ -1352,35 +1859,62 @@
     const world = screenToIso(sx, sy);
 
     if (allowInteract) {
-      const hitR = 1.45;
+      // Screen-space fingertip hit testing centered on each drawn object
+      // (more accurate and forgiving on iPad than isometric world-space radius)
+      let bestPedestal = null;
+      let bestPedDist = 44;
       for (const p of summerPuzzle.pedestals) {
-        if (dist(world.x, world.y, p.x, p.y) < hitR && dist(player.x, player.y, p.x, p.y) < 7.5) {
-          rotateSummerPedestal(p.id);
+        if (dist(player.x, player.y, p.x, p.y) >= 7.8) continue;
+        const ps = isoToScreen(p.x, p.y);
+        const dpx = Math.hypot(sx - ps.x, sy - (ps.y - 14));
+        if (dpx < bestPedDist) { bestPedDist = dpx; bestPedestal = p; }
+      }
+      if (bestPedestal) {
+        rotateSummerPedestal(bestPedestal.id);
+        return true;
+      }
+
+      if (dist(player.x, player.y, summerPuzzle.resetStone.x, summerPuzzle.resetStone.y) < 7.8) {
+        const rs = isoToScreen(summerPuzzle.resetStone.x, summerPuzzle.resetStone.y);
+        if (Math.hypot(sx - rs.x, sy - (rs.y - 4)) < 38) {
+          resetSummerPuzzle();
           return true;
         }
       }
-      if (dist(world.x, world.y, summerPuzzle.resetStone.x, summerPuzzle.resetStone.y) < hitR &&
-          dist(player.x, player.y, summerPuzzle.resetStone.x, summerPuzzle.resetStone.y) < 7.5) {
-        resetSummerPuzzle();
-        return true;
+
+      if (dist(player.x, player.y, springPuzzle.center.x, springPuzzle.center.y) < 7.0) {
+        const cs = isoToScreen(springPuzzle.center.x, springPuzzle.center.y);
+        if (Math.hypot(sx - cs.x, sy - cs.y) < 40) {
+          if (springPuzzle.state === 'idle') startBirdsongRound(springPuzzle.round);
+          else if (springPuzzle.state === 'listening') replayBirdsong();
+          return true;
+        }
       }
-      if (dist(world.x, world.y, springPuzzle.center.x, springPuzzle.center.y) < hitR &&
-          dist(player.x, player.y, springPuzzle.center.x, springPuzzle.center.y) < 6.5) {
-        if (springPuzzle.state === 'idle') startBirdsongRound(springPuzzle.round);
-        else if (springPuzzle.state === 'listening') replayBirdsong();
-        return true;
-      }
+
+      let bestSpringStone = null;
+      let bestSpringDist = 40;
       for (const st of springPuzzle.stones) {
-        if (dist(world.x, world.y, st.x, st.y) < hitR && dist(player.x, player.y, st.x, st.y) < 6.5) {
-          triggerBirdsongStone(st.id);
-          return true;
-        }
+        if (dist(player.x, player.y, st.x, st.y) >= 7.0) continue;
+        const ss = isoToScreen(st.x, st.y);
+        const dpx = Math.hypot(sx - ss.x, sy - ss.y);
+        if (dpx < bestSpringDist) { bestSpringDist = dpx; bestSpringStone = st; }
       }
+      if (bestSpringStone) {
+        triggerBirdsongStone(bestSpringStone.id);
+        return true;
+      }
+
+      let bestWinterStar = null;
+      let bestWinterDist = 40;
       for (const st of winterPuzzle.stones) {
-        if (dist(world.x, world.y, st.x, st.y) < hitR && dist(player.x, player.y, st.x, st.y) < 7.0) {
-          triggerWinterStar(st.id);
-          return true;
-        }
+        if (dist(player.x, player.y, st.x, st.y) >= 7.5) continue;
+        const ws = isoToScreen(st.x, st.y);
+        const dpx = Math.hypot(sx - ws.x, sy - ws.y);
+        if (dpx < bestWinterDist) { bestWinterDist = dpx; bestWinterStar = st; }
+      }
+      if (bestWinterStar) {
+        triggerWinterStar(bestWinterStar.id);
+        return true;
       }
     }
 
@@ -1480,6 +2014,9 @@
       if (isWalkable(player.x, ny)) player.y = ny;
       if (dx - dy !== 0) player.facing = (dx - dy) >= 0 ? 1 : -1;
       player.bob += dt * 11;
+      if (!tutorial.hasMoved && dist(player.x, player.y, 10.5, 10.5) > 2.0) {
+        tutorial.hasMoved = true;
+      }
     } else {
       player.bob = 0;
     }
@@ -1595,14 +2132,18 @@
     }
 
     // Wishing Sanctuary
+    if (sanctuaryHintCooldown > 0) sanctuaryHintCooldown -= dt;
     if (gameStarted && !finaleShown && dist(player.x, player.y, SANCTUARY_POS.x, SANCTUARY_POS.y) < 2.2) {
       const litCount = Object.values(lanterns).filter(Boolean).length;
       if (litCount === 4) {
         triggerBirthdayFinale();
-      } else if (Math.floor(timeNow * 10) % 40 === 0) {
+      } else if (sanctuaryHintCooldown <= 0) {
+        sanctuaryHintCooldown = 4.5;
         showToast(`✨ Awaken all 4 Seasonal Lanterns to open the Sanctuary (${litCount}/4 lit).`, 3200);
       }
     }
+
+    updateGuideUI(hour);
 
     for (const p of ambientParticles) {
       p.phase += dt * 1.6;
@@ -1848,6 +2389,18 @@
         ctx.fillStyle = i < springPuzzle.round ? '#f472b6' : 'rgba(255,255,255,0.35)';
         ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2); ctx.fill();
       }
+      const prompt = springPuzzle.state === 'playing'
+        ? 'Listen…'
+        : springPuzzle.state === 'listening'
+          ? 'Tap to replay'
+          : 'Tap to start';
+      ctx.font = '600 11px sans-serif';
+      ctx.textAlign = 'center';
+      const w = Math.max(76, ctx.measureText(prompt).width + 16);
+      ctx.fillStyle = 'rgba(20, 26, 40, 0.72)';
+      ctx.fillRect(c.x - w * 0.5, c.y - 44, w, 18);
+      ctx.fillStyle = '#fbcfe8';
+      ctx.fillText(prompt, c.x, c.y - 31);
     } else {
       const label = springPuzzle.bestEncore > 0
         ? `Encore #${springPuzzle.round + 1} · Best #${springPuzzle.bestEncore}`
@@ -1911,19 +2464,25 @@
       const ps = isoToScreen(p.x, p.y);
       const [vx, vy] = dirVecs[p.dir];
       const beamEnd = isoToScreen(p.x + vx * 3.1, p.y + vy * 3.1);
+      const aligned = p.dir === p.targetDir;
 
-      ctx.strokeStyle = p.dir === p.targetDir ? 'rgba(254, 240, 138, 0.92)' : 'rgba(253, 224, 71, 0.48)';
-      ctx.lineWidth = p.dir === p.targetDir ? 5 : 3;
+      if (aligned) {
+        drawGlow(ps.x, ps.y, 18, 'rgba(253, 224, 71, 0.38)');
+        drawGlow(beamEnd.x, beamEnd.y - 8, 16, 'rgba(254, 240, 138, 0.45)');
+      }
+
+      ctx.strokeStyle = aligned ? 'rgba(254, 240, 138, 0.96)' : 'rgba(253, 224, 71, 0.48)';
+      ctx.lineWidth = aligned ? 5.5 : 3;
       ctx.beginPath(); ctx.moveTo(ps.x, ps.y - 16); ctx.lineTo(beamEnd.x, beamEnd.y - 10); ctx.stroke();
 
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = aligned ? '#fef08a' : '#e2e8f0';
       ctx.fillRect(ps.x - 6, ps.y - 16, 12, 17);
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
       ctx.moveTo(ps.x, ps.y - 28); ctx.lineTo(ps.x + 7, ps.y - 17);
       ctx.lineTo(ps.x, ps.y - 12); ctx.lineTo(ps.x - 7, ps.y - 17);
       ctx.closePath(); ctx.fill();
-      if (lighting.darkness > 0.2) drawGlow(ps.x, ps.y - 18, 22, 'rgba(253, 224, 71, 0.35)');
+      if (aligned || lighting.darkness > 0.2) drawGlow(ps.x, ps.y - 18, 22, 'rgba(253, 224, 71, 0.35)');
     }
   }
 
@@ -1955,39 +2514,55 @@
     }
 
     const fs = isoToScreen(autumnPuzzle.foxX, autumnPuzzle.foxY);
-    drawGlow(fs.x, fs.y - 8, 28, 'rgba(251, 146, 60, 0.55)');
+    drawGlow(fs.x, fs.y - 8, 30, 'rgba(251, 146, 60, 0.62)');
     ctx.fillStyle = '#f97316';
     ctx.beginPath(); ctx.ellipse(fs.x, fs.y - 7, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(fs.x + 7, fs.y - 12, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fef3c7';
     ctx.beginPath(); ctx.arc(fs.x - 9, fs.y - 8, 3.8, 0, Math.PI * 2); ctx.fill();
+    if (!autumnPuzzle.solved) {
+      const bobStar = Math.sin(timeNow * 4) * 3;
+      ctx.fillStyle = '#fde047';
+      ctx.font = '13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦', fs.x + 2, fs.y - 24 + bobStar);
+    }
   }
 
   function drawWinterPuzzle(lighting) {
-    const c = isoToScreen(winterPuzzle.center.x, winterPuzzle.center.y);
     const nightActive = isNightOrTwilight(lighting.hour);
 
     if (nightActive && !winterPuzzle.solved) {
+      // Project pond reflection in isometric world space so every reflected star
+      // aligns geometrically with its matching stone around the pond edge.
+      const reflPts = winterPuzzle.constellation.map(sid => {
+        const ang = (sid / 6) * Math.PI * 2 - Math.PI / 2;
+        return isoToScreen(
+          winterPuzzle.center.x + Math.cos(ang) * 1.1,
+          winterPuzzle.center.y + Math.sin(ang) * 1.1
+        );
+      });
+
       ctx.save();
-      ctx.strokeStyle = 'rgba(147, 197, 253, 0.75)';
+      ctx.strokeStyle = 'rgba(147, 197, 253, 0.8)';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      winterPuzzle.constellation.forEach((sid, idx) => {
-        const ang = (sid / 6) * Math.PI * 2 - Math.PI / 2;
-        const rx = c.x + Math.cos(ang) * 26;
-        const ry = c.y + Math.sin(ang) * 13;
-        if (idx === 0) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+      reflPts.forEach((pt, idx) => {
+        if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y);
       });
       ctx.stroke();
 
-      winterPuzzle.constellation.forEach((sid, idx) => {
-        const ang = (sid / 6) * Math.PI * 2 - Math.PI / 2;
-        const rx = c.x + Math.cos(ang) * 26;
-        const ry = c.y + Math.sin(ang) * 13;
+      reflPts.forEach((pt, idx) => {
         const done = idx < winterPuzzle.progress;
         const isNext = idx === winterPuzzle.progress;
+        if (isNext) {
+          const pulseR = 7 + Math.sin(timeNow * 6) * 2.5;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pulseR, 0, Math.PI * 2); ctx.stroke();
+        }
         ctx.fillStyle = done ? '#fde047' : isNext ? '#ffffff' : '#93c5fd';
-        ctx.beginPath(); ctx.arc(rx, ry, isNext ? 4.8 : 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, isNext ? 5.0 : 3.5, 0, Math.PI * 2); ctx.fill();
       });
       ctx.restore();
     }
@@ -2111,11 +2686,84 @@
     mctx.fill();
     mctx.strokeStyle = '#f59e0b'; mctx.lineWidth = 1.5; mctx.stroke();
 
+    if (gameStarted && tutorial.enabled && tutorial.currentStep && tutorial.currentStep.target) {
+      const gt = tutorial.currentStep.target;
+      mctx.strokeStyle = '#ffffff';
+      mctx.lineWidth = 1.6;
+      mctx.beginPath();
+      mctx.arc(gt.x * scale, gt.y * scale, 5.5 + pulse * 3, 0, Math.PI * 2);
+      mctx.stroke();
+    }
+
     mctx.fillStyle = '#ef4444';
     mctx.beginPath();
     mctx.arc(player.x * scale, player.y * scale, 3.6, 0, Math.PI * 2);
     mctx.fill();
     mctx.strokeStyle = '#fff'; mctx.lineWidth = 1.4; mctx.stroke();
+  }
+
+  function drawGuideOverlay() {
+    if (!gameStarted || !tutorial.enabled || !tutorial.currentStep || !tutorial.currentStep.target) return;
+    const tgt = tutorial.currentStep.target;
+    const ts = isoToScreen(tgt.x, tgt.y);
+    const ps = isoToScreen(player.x, player.y);
+    const pulse = 0.5 + 0.5 * Math.sin(timeNow * 5.2);
+    const col = tgt.color || '#fde047';
+
+    // Pulsing ground beacon when target is visible on screen
+    const onScreen = ts.x > 24 && ts.x < viewW - 24 && ts.y > 24 && ts.y < viewH - 24;
+    if (onScreen && (tgt.pulseBeacon || tgt.subtle || dist(player.x, player.y, tgt.x, tgt.y) > 1.8)) {
+      ctx.save();
+      const rx = (tgt.subtle ? 20 : 24) + pulse * 9;
+      const ry = rx * 0.52;
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = tgt.subtle ? 0.55 : 0.85;
+      ctx.lineWidth = tgt.subtle ? 2 : 2.6;
+      ctx.beginPath();
+      ctx.ellipse(ts.x, ts.y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      if (!tgt.subtle) {
+        const bobY = Math.sin(timeNow * 5.5) * 4;
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.92;
+        ctx.beginPath();
+        ctx.moveTo(ts.x, ts.y - 26 + bobY);
+        ctx.lineTo(ts.x - 7, ts.y - 38 + bobY);
+        ctx.lineTo(ts.x + 7, ts.y - 38 + bobY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Gentle directional golden arrow orbiting the player when target is further away
+    const dx = ts.x - ps.x;
+    const dy = ts.y - (ps.y - 12);
+    const screenDist = Math.hypot(dx, dy);
+    if (!tgt.subtle && screenDist > 110) {
+      const ang = Math.atan2(dy, dx);
+      const orbitR = 66 + pulse * 5;
+      const ax = ps.x + Math.cos(ang) * orbitR;
+      const ay = (ps.y - 12) + Math.sin(ang) * orbitR * 0.72;
+
+      ctx.save();
+      ctx.translate(ax, ay);
+      ctx.rotate(ang);
+      drawGlow(0, 0, 18, 'rgba(253, 224, 71, 0.35)');
+      ctx.fillStyle = '#fde047';
+      ctx.strokeStyle = 'rgba(20, 26, 40, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-7, -7);
+      ctx.lineTo(-3.5, 0);
+      ctx.lineTo(-7, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   // =========================================================
@@ -2162,6 +2810,8 @@
     drawList.push({ depth: player.x + player.y, fn: () => drawPlayer(lighting) });
     drawList.sort((a, b) => a.depth - b.depth);
     for (const item of drawList) item.fn();
+
+    drawGuideOverlay();
 
     for (const ef of effects) {
       const s = isoToScreen(ef.x, ef.y);
