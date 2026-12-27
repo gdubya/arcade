@@ -2,10 +2,51 @@
 (function () {
   const canvas = document.getElementById("game-canvas");
   const ctx = canvas.getContext("2d");
+  const topBarEl = document.querySelector(".top-bar");
+  const fullscreenBtn = document.getElementById("fullscreen-btn");
   ctx.imageSmoothingEnabled = false;
 
-  const W = 480;
-  const H = 270;
+  const BASE_H = 270;
+  let W = 480;
+  let H = 270;
+  let worldOffsetY = 0;
+  let hudTopOffset = 22;
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || 480);
+    const cssH = Math.max(1, rect.height || window.innerHeight || 270);
+    const aspect = cssW / cssH;
+
+    // Keep exact square pixels across ultrawide, 16:9, 16:10, 4:3, and portrait phones
+    if (aspect >= 320 / BASE_H) {
+      H = BASE_H;
+      W = Math.max(320, Math.min(800, Math.round(BASE_H * aspect)));
+    } else {
+      W = 320;
+      H = Math.max(BASE_H, Math.round(W / aspect));
+    }
+
+    canvas.width = W;
+    canvas.height = H;
+    ctx.imageSmoothingEnabled = false;
+
+    const isTouchLayout = window.matchMedia("(hover: none) and (pointer: coarse), (max-width: 760px)").matches;
+    if (H > BASE_H) {
+      const bottomReserved = isTouchLayout ? Math.round(78 * (H / cssH)) : 0;
+      worldOffsetY = Math.max(0, Math.round((H - bottomReserved - BASE_H) * 0.62));
+    } else {
+      worldOffsetY = 0;
+    }
+
+    if (topBarEl) {
+      const barRect = topBarEl.getBoundingClientRect();
+      hudTopOffset = Math.max(16, Math.round((barRect.bottom - rect.top + 6) * (H / cssH)));
+    } else {
+      hudTopOffset = 22;
+    }
+  }
+
   const S = window.ADA_SPRITES;
   const SFX = window.ADA_SFX;
   const LEVELS = window.ADA_LEVELS;
@@ -59,11 +100,11 @@
   let waffleGoal = null;
   let ambientStars = [];
 
-  // Pre-generate starfield for parallax sky
-  for (let i = 0; i < 42; i++) {
+  // Pre-generate normalized starfield for full-screen parallax sky
+  for (let i = 0; i < 64; i++) {
     ambientStars.push({
-      x: Math.random() * 640,
-      y: Math.random() * 145,
+      nx: Math.random(),
+      ny: Math.random(),
       size: Math.random() < 0.3 ? 2 : 1,
       twinkle: Math.random() * Math.PI * 2,
     });
@@ -276,8 +317,8 @@
       // Gentle live animation on title screen
       if (Math.random() < 0.22) {
         particles.push({
-          x: 196 + Math.random() * 8,
-          y: 162 + (Math.random() - 0.5) * 10,
+          x: W * 0.5 - 44 + Math.random() * 8,
+          y: worldOffsetY + 162 + (Math.random() - 0.5) * 10,
           vx: -50 - Math.random() * 45,
           vy: (Math.random() - 0.5) * 20,
           color: RAINBOW[Math.floor(Math.random() * RAINBOW.length)],
@@ -709,9 +750,11 @@
     }
 
     // Camera follows Ada smoothly
+    const maxCamX = Math.max(0, level.width - W);
+    const arenaCamMin = level.bossArenaX ? Math.max(0, Math.min(maxCamX, level.bossArenaX - 24)) : 0;
     const targetCamX = arenaLocked
-      ? Math.max(0, Math.min(level.width - W, level.bossArenaX - 24))
-      : Math.max(0, Math.min(level.width - W, player.x - W * 0.36));
+      ? Math.max(arenaCamMin, Math.min(maxCamX, W < 520 ? player.x - W * 0.4 : arenaCamMin))
+      : Math.max(0, Math.min(maxCamX, player.x - W * 0.36));
     camX += (targetCamX - camX) * Math.min(1, dt * 7);
 
     updateParticles(dt);
@@ -758,24 +801,27 @@
 
     // Twinkling stars
     if (theme === "disco" || theme === "waffle") {
+      const starSpanY = worldOffsetY + 145;
       for (const st of ambientStars) {
         const a = 0.45 + 0.55 * Math.sin(time * 3 + st.twinkle);
         ctx.fillStyle = `rgba(255,250,220,${a.toFixed(2)})`;
-        ctx.fillRect(((st.x - camX * 0.08) % W + W) % W, st.y, st.size, st.size);
+        ctx.fillRect(((st.nx * W - camX * 0.08) % W + W) % W, Math.round(st.ny * starSpanY), st.size, st.size);
       }
     }
 
     // Disco-ball moon on level 2 or sun on meadow/waffle
+    const celestialX = Math.round(W * 0.8);
     if (theme === "disco") {
+      const moonY = Math.round(worldOffsetY * 0.65 + 52);
       ctx.fillStyle = "#e0f2fe";
       ctx.beginPath();
-      ctx.arc(385, 52, 22, 0, Math.PI * 2);
+      ctx.arc(celestialX, moonY, 22, 0, Math.PI * 2);
       ctx.fill();
       for (let sy = -18; sy <= 18; sy += 6) {
         for (let sx = -18; sx <= 18; sx += 6) {
           if (sx * sx + sy * sy < 360) {
             ctx.fillStyle = (Math.floor(time * 5 + sx + sy) % 3 === 0) ? "#ff6ec7" : "#4deeea";
-            ctx.fillRect(385 + sx - 2, 52 + sy - 2, 4, 4);
+            ctx.fillRect(celestialX + sx - 2, moonY + sy - 2, 4, 4);
           }
         }
       }
@@ -785,28 +831,30 @@
       for (let b = 0; b < 3; b++) {
         ctx.fillStyle = RAINBOW[(b * 2) % 6];
         ctx.beginPath();
-        ctx.moveTo(385, 52);
+        ctx.moveTo(celestialX, moonY);
         const ang = Math.sin(time * 0.9 + b * 2) * 0.6 + 1.4;
-        ctx.lineTo(385 + Math.cos(ang - 0.14) * 320, 52 + Math.sin(ang - 0.14) * 320);
-        ctx.lineTo(385 + Math.cos(ang + 0.14) * 320, 52 + Math.sin(ang + 0.14) * 320);
+        ctx.lineTo(celestialX + Math.cos(ang - 0.14) * (H + 80), moonY + Math.sin(ang - 0.14) * (H + 80));
+        ctx.lineTo(celestialX + Math.cos(ang + 0.14) * (H + 80), moonY + Math.sin(ang + 0.14) * (H + 80));
         ctx.closePath();
         ctx.fill();
       }
       ctx.restore();
     } else {
-      const sunY = theme === "waffle" ? 76 : 64;
+      const sunY = Math.round(worldOffsetY * 0.65 + (theme === "waffle" ? 76 : 64));
       ctx.fillStyle = theme === "waffle" ? "#ffe066" : "#fff3b0";
       ctx.beginPath();
-      ctx.arc(390, sunY, 24, 0, Math.PI * 2);
+      ctx.arc(celestialX, sunY, 24, 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Parallax fluffy clouds
     const cloudCol = theme === "disco" ? "rgba(196,181,253,0.22)" : "rgba(255,255,255,0.62)";
     ctx.fillStyle = cloudCol;
-    for (let i = 0; i < 6; i++) {
-      const cx = (((i * 110 - camX * 0.15 + time * 5) % (W + 100)) + (W + 100)) % (W + 100) - 50;
-      const cy = 34 + (i % 3) * 26;
+    const cloudSpan = W + 100;
+    const cloudCount = Math.max(6, Math.ceil(cloudSpan / 100));
+    for (let i = 0; i < cloudCount; i++) {
+      const cx = (((i * 110 - camX * 0.15 + time * 5) % cloudSpan) + cloudSpan) % cloudSpan - 50;
+      const cy = Math.round(worldOffsetY * 0.72) + 34 + (i % 3) * 26;
       ctx.fillRect(Math.round(cx), cy, 42, 10);
       ctx.fillRect(Math.round(cx) + 8, cy - 6, 26, 8);
     }
@@ -814,24 +862,31 @@
     // Distant candy mountains
     ctx.fillStyle =
       theme === "disco" ? "#261d4a" : theme === "waffle" ? "#6c2c4e" : "#8b6fa8";
-    for (let i = -1; i < 6; i++) {
+    const mtnCount = Math.ceil(W / 120) + 2;
+    const mtnBaseY = Math.max(H, worldOffsetY + 230);
+    for (let i = -1; i < mtnCount; i++) {
       const mx = Math.round(i * 120 - ((camX * 0.22) % 120));
       ctx.beginPath();
-      ctx.moveTo(mx, 230);
-      ctx.lineTo(mx + 60, 128 + (i % 2) * 18);
-      ctx.lineTo(mx + 120, 230);
+      ctx.moveTo(mx, mtnBaseY);
+      ctx.lineTo(mx + 60, worldOffsetY + 128 + (i % 2) * 18);
+      ctx.lineTo(mx + 120, mtnBaseY);
       ctx.closePath();
       ctx.fill();
     }
 
     // Closer hills
-    ctx.fillStyle =
-      theme === "disco" ? "#1d4e68" : theme === "waffle" ? "#8e3e44" : "#56a388";
-    for (let i = -1; i < 7; i++) {
+    const hillColor = theme === "disco" ? "#1d4e68" : theme === "waffle" ? "#8e3e44" : "#56a388";
+    ctx.fillStyle = hillColor;
+    const hillCount = Math.ceil(W / 96) + 2;
+    const hillY = worldOffsetY + 240;
+    for (let i = -1; i < hillCount; i++) {
       const hx = Math.round(i * 96 - ((camX * 0.4) % 96));
       ctx.beginPath();
-      ctx.arc(hx + 48, 240, 56, Math.PI, 0);
+      ctx.arc(hx + 48, hillY, 56, Math.PI, 0);
       ctx.fill();
+    }
+    if (hillY < H) {
+      ctx.fillRect(0, hillY, W, H - hillY);
     }
   }
 
@@ -840,9 +895,12 @@
     const y = Math.round(p.y);
     if (x + p.w < -10 || x > W + 10) return;
 
+    // Extend ground-level blocks seamlessly to the bottom of taller full-screen viewports
+    const drawH = p.y + p.h >= 265 ? Math.max(p.h, H - worldOffsetY - p.y + 8) : p.h;
+
     if (p.kind === "grass") {
       ctx.fillStyle = "#6c4832";
-      ctx.fillRect(x, y + 6, p.w, p.h);
+      ctx.fillRect(x, y + 6, p.w, drawH);
       ctx.fillStyle = "#8a5f42";
       for (let gx = x + 6; gx < x + p.w - 8; gx += 18) {
         ctx.fillRect(gx, y + 14, 8, 4);
@@ -867,7 +925,7 @@
       }
     } else if (p.kind === "ice") {
       ctx.fillStyle = "#164e63";
-      ctx.fillRect(x, y + 6, p.w, p.h);
+      ctx.fillRect(x, y + 6, p.w, drawH);
       ctx.fillStyle = "#22d3ee";
       ctx.fillRect(x, y, p.w, 6);
       ctx.fillStyle = "#cffafe";
@@ -885,12 +943,12 @@
       ctx.fillRect(x + 2, y + 8, p.w - 4, 3);
     } else if (p.kind === "waffle") {
       ctx.fillStyle = "#b45309";
-      ctx.fillRect(x, y, p.w, p.h);
+      ctx.fillRect(x, y, p.w, drawH);
       ctx.fillStyle = "#f59e0b";
       ctx.fillRect(x, y, p.w, 5);
       // Crispy waffle grid
       ctx.fillStyle = "#d97706";
-      for (let wy = y + 6; wy < y + p.h - 4; wy += 10) {
+      for (let wy = y + 6; wy < y + drawH - 4; wy += 10) {
         for (let wx = x + 4; wx < x + p.w - 6; wx += 10) {
           ctx.fillRect(wx, wy, 6, 6);
         }
@@ -915,74 +973,77 @@
   }
 
   function drawHUD() {
+    const topY = hudTopOffset;
+
     // Heart bar
     for (let i = 0; i < maxHp; i++) {
       const hx = 10 + i * 14;
       ctx.fillStyle = i < hp ? "#ff4e88" : "#3b2c52";
-      ctx.fillRect(hx + 1, 9, 4, 4);
-      ctx.fillRect(hx + 6, 9, 4, 4);
-      ctx.fillRect(hx, 11, 11, 4);
-      ctx.fillRect(hx + 2, 15, 7, 2);
-      ctx.fillRect(hx + 4, 17, 3, 2);
+      ctx.fillRect(hx + 1, topY + 2, 4, 4);
+      ctx.fillRect(hx + 6, topY + 2, 4, 4);
+      ctx.fillRect(hx, topY + 4, 11, 4);
+      ctx.fillRect(hx + 2, topY + 8, 7, 2);
+      ctx.fillRect(hx + 4, topY + 10, 3, 2);
       if (i < hp) {
         ctx.fillStyle = "#ffb3cd";
-        ctx.fillRect(hx + 2, 10, 2, 2);
+        ctx.fillRect(hx + 2, topY + 3, 2, 2);
       }
     }
 
     // Rainbow Toot Meter
     ctx.fillStyle = "rgba(15,10,27,0.65)";
-    ctx.fillRect(8, 23, 66, 9);
+    ctx.fillRect(8, topY + 16, 66, 9);
     for (let i = 0; i < player.maxToots; i++) {
       const tx = 10 + i * 21;
       if (i < player.toots) {
         for (let b = 0; b < 3; b++) {
           ctx.fillStyle = RAINBOW[(b * 2 + Math.floor(time * 6)) % 6];
-          ctx.fillRect(tx, 25 + b * 2, 18, 2);
+          ctx.fillRect(tx, topY + 18 + b * 2, 18, 2);
         }
       } else {
         ctx.fillStyle = "#3a2d54";
-        ctx.fillRect(tx, 25, 18, 5);
+        ctx.fillRect(tx, topY + 18, 18, 5);
       }
     }
     ctx.fillStyle = "#fff7ed";
     ctx.font = "bold 7px monospace";
-    ctx.fillText("TOOT", 77, 30);
+    ctx.fillText("TOOT", 77, topY + 23);
 
     // Top-right score / collectibles
     ctx.fillStyle = "rgba(15,10,27,0.65)";
-    ctx.fillRect(W - 146, 7, 138, 24);
-    ctx.drawImage(S.pickleStar, W - 141, 9);
+    ctx.fillRect(W - 146, topY, 138, 24);
+    ctx.drawImage(S.pickleStar, W - 141, topY + 2);
     ctx.fillStyle = "#bbf7d0";
     ctx.font = "bold 9px monospace";
-    ctx.fillText(String(totalPickles), W - 127, 19);
+    ctx.fillText(String(totalPickles), W - 127, topY + 12);
 
-    ctx.drawImage(S.duck, W - 102, 8);
+    ctx.drawImage(S.duck, W - 102, topY + 1);
     ctx.fillStyle = "#fde047";
-    ctx.fillText(`${totalDucks}/3`, W - 85, 19);
+    ctx.fillText(`${totalDucks}/3`, W - 85, topY + 12);
 
     ctx.fillStyle = "#fff7ed";
     ctx.textAlign = "right";
-    ctx.fillText(String(score).padStart(5, "0"), W - 12, 19);
+    ctx.fillText(String(score).padStart(5, "0"), W - 12, topY + 12);
     ctx.fillStyle = "#c4b5fd";
     ctx.font = "7px monospace";
-    ctx.fillText(`LVL ${level.id}: ${level.name.toUpperCase()}`, W - 12, 28);
+    ctx.fillText(`LVL ${level.id}: ${level.name.toUpperCase()}`, W - 12, topY + 21);
     ctx.textAlign = "left";
 
     // Boss HP bar
     if (boss && boss.alive && arenaLocked) {
-      const bw = 180;
-      const bx = (W - bw) / 2;
+      const bw = Math.min(180, W - 28);
+      const bx = Math.round((W - bw) / 2);
+      const by = topY + 28;
       ctx.fillStyle = "rgba(15,10,27,0.8)";
-      ctx.fillRect(bx - 2, 34, bw + 4, 14);
+      ctx.fillRect(bx - 2, by, bw + 4, 14);
       ctx.fillStyle = "#3b1d2e";
-      ctx.fillRect(bx, 36, bw, 10);
+      ctx.fillRect(bx, by + 2, bw, 10);
       ctx.fillStyle = "#4ade80";
-      ctx.fillRect(bx, 36, Math.round((boss.hp / boss.maxHp) * bw), 10);
+      ctx.fillRect(bx, by + 2, Math.round((boss.hp / boss.maxHp) * bw), 10);
       ctx.fillStyle = "#fff";
       ctx.font = "bold 7px monospace";
       ctx.textAlign = "center";
-      ctx.fillText("GRAND DUKE BROCCOLI IV", W / 2, 44);
+      ctx.fillText("GRAND DUKE BROCCOLI IV", W / 2, by + 10);
       ctx.textAlign = "left";
     }
   }
@@ -993,7 +1054,7 @@
     ctx.save();
     const sx = shake > 0 ? Math.round((Math.random() - 0.5) * shake * 2) : 0;
     const sy = shake > 0 ? Math.round((Math.random() - 0.5) * shake * 2) : 0;
-    ctx.translate(sx, sy);
+    ctx.translate(sx, sy + worldOffsetY);
 
     // Platforms
     for (const p of platforms) drawPlatform(p);
@@ -1162,45 +1223,53 @@
   }
 
   function renderPanel(title, lines, cta, accent = "#ffe066", showPortraits = false) {
-    ctx.fillStyle = "rgba(18, 11, 34, 0.84)";
-    ctx.fillRect(46, 36, W - 92, H - 72);
+    const pw = Math.min(388, W - 24);
+    const ph = Math.min(198, H - hudTopOffset - 24);
+    const px = Math.round((W - pw) * 0.5);
+    const py = Math.round(Math.max(hudTopOffset + 8, (H - ph) * 0.5));
+    const compact = pw < 350;
+
+    ctx.fillStyle = "rgba(18, 11, 34, 0.86)";
+    ctx.fillRect(px, py, pw, ph);
     ctx.strokeStyle = accent;
     ctx.lineWidth = 3;
-    ctx.strokeRect(46, 36, W - 92, H - 72);
+    ctx.strokeRect(px, py, pw, ph);
 
     ctx.textAlign = "center";
     ctx.fillStyle = accent;
-    ctx.font = "bold 14px monospace";
-    ctx.fillText(title, W / 2, 68);
+    ctx.font = compact ? "bold 11px monospace" : "bold 14px monospace";
+    ctx.fillText(title, W / 2, py + 32);
 
-    if (showPortraits) {
-      ctx.drawImage(S.adaIdle, 68, 86, 32, 44);
-      ctx.drawImage(S.unicorn1, W - 104, 96, 32, 26);
+    if (showPortraits && !compact) {
+      ctx.drawImage(S.adaIdle, px + 22, py + 50, 32, 44);
+      ctx.drawImage(S.unicorn1, px + pw - 58, py + 60, 32, 26);
     }
 
     ctx.fillStyle = "#fff7ed";
-    ctx.font = "9px monospace";
+    ctx.font = compact ? "8px monospace" : "9px monospace";
+    const lineStart = py + (compact ? 58 : 64);
     lines.forEach((ln, i) => {
-      ctx.fillText(ln, W / 2, 100 + i * 16);
+      ctx.fillText(ln, W / 2, lineStart + i * 16);
     });
 
     const blink = Math.floor(time * 2.5) % 2 === 0;
     ctx.fillStyle = blink ? "#4deeea" : "#ff85c8";
-    ctx.font = "bold 11px monospace";
-    ctx.fillText(cta, W / 2, H - 56);
+    ctx.font = compact ? "bold 10px monospace" : "bold 11px monospace";
+    ctx.fillText(cta, W / 2, py + ph - 20);
     ctx.textAlign = "left";
   }
 
   function renderTitle() {
     drawBackground("meadow");
 
-    // Meadow strip
+    const groundY = worldOffsetY + 202;
+    // Meadow strip extending seamlessly to bottom edge
     ctx.fillStyle = "#6c4832";
-    ctx.fillRect(0, 210, W, 60);
+    ctx.fillRect(0, groundY + 8, W, Math.max(60, H - (groundY + 8)));
     ctx.fillStyle = "#4ade80";
-    ctx.fillRect(0, 202, W, 10);
+    ctx.fillRect(0, groundY, W, 10);
     ctx.fillStyle = "#86efac";
-    ctx.fillRect(0, 202, W, 3);
+    ctx.fillRect(0, groundY, W, 3);
 
     // Rainbow particles from Sir Reginald Tootsalot
     for (const p of particles) {
@@ -1210,34 +1279,39 @@
     }
     ctx.globalAlpha = 1;
 
-    // Animated Ada & Unicorn duo
+    // Animated Ada & Unicorn duo centered
     const bob = Math.sin(time * 5) * 3;
-    ctx.drawImage(S.unicorn1, 194, Math.round(154 + bob), 40, 32);
+    ctx.drawImage(S.unicorn1, Math.round(W * 0.5 - 46), Math.round(worldOffsetY + 154 + bob), 40, 32);
     const aFrame = Math.floor(time * 6) % 2 === 0 ? S.adaRun1 : S.adaRun2;
-    ctx.drawImage(aFrame, 240, Math.round(148 + bob), 36, 48);
+    ctx.drawImage(aFrame, Math.round(W * 0.5), Math.round(worldOffsetY + 148 + bob), 36, 48);
 
     // Title Banner
+    const compact = W < 360;
+    const titleY = Math.max(hudTopOffset + 26, worldOffsetY + 54);
     ctx.textAlign = "center";
     ctx.fillStyle = "#2d143d";
-    ctx.font = "bold 22px monospace";
-    ctx.fillText("THE ADVENTURES OF ADA", W / 2 + 2, 56);
+    ctx.font = compact ? "bold 17px monospace" : "bold 22px monospace";
+    ctx.fillText("THE ADVENTURES OF ADA", W / 2 + 2, titleY + 2);
     ctx.fillStyle = "#ffe066";
-    ctx.fillText("THE ADVENTURES OF ADA", W / 2, 54);
+    ctx.fillText("THE ADVENTURES OF ADA", W / 2, titleY);
 
     ctx.fillStyle = "#fff7ed";
-    ctx.font = "bold 9px monospace";
-    ctx.fillText("Chronicle of the Sneeze-Powered Unicorn & the Golden Waffle", W / 2, 72);
+    ctx.font = compact ? "bold 7px monospace" : "bold 9px monospace";
+    ctx.fillText("Chronicle of the Sneeze-Powered Unicorn & the Golden Waffle", W / 2, titleY + 18);
 
     // Start pill
+    const pillW = 196;
+    const pillX = Math.round((W - pillW) * 0.5);
+    const pillY = Math.min(H - 36, worldOffsetY + 224);
     const blink = Math.floor(time * 2.5) % 2 === 0;
     ctx.fillStyle = "rgba(18,11,34,0.78)";
-    ctx.fillRect(142, 224, 196, 26);
+    ctx.fillRect(pillX, pillY, pillW, 26);
     ctx.strokeStyle = blink ? "#ff6ec7" : "#4deeea";
     ctx.lineWidth = 2;
-    ctx.strokeRect(142, 224, 196, 26);
+    ctx.strokeRect(pillX, pillY, pillW, 26);
     ctx.fillStyle = "#fff7ed";
     ctx.font = "bold 10px monospace";
-    ctx.fillText("CLICK / PRESS ENTER TO PLAY", W / 2, 241);
+    ctx.fillText("CLICK / PRESS ENTER TO PLAY", W / 2, pillY + 17);
     ctx.textAlign = "left";
   }
 
@@ -1375,6 +1449,48 @@
   });
 
   // HUD top-bar buttons
+  if (fullscreenBtn) {
+    const canFullscreen = Boolean(
+      document.fullscreenEnabled ||
+        document.webkitFullscreenEnabled ||
+        document.documentElement.requestFullscreen ||
+        document.documentElement.webkitRequestFullscreen
+    );
+    if (!canFullscreen) {
+      fullscreenBtn.hidden = true;
+    } else {
+      const getFullscreenEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+      const syncFullscreenBtn = () => {
+        const active = Boolean(getFullscreenEl());
+        fullscreenBtn.textContent = active ? "EXIT" : "FULL";
+        fullscreenBtn.setAttribute("aria-label", active ? "Exit Fullscreen" : "Enter Fullscreen");
+      };
+      fullscreenBtn.addEventListener("click", () => {
+        try {
+          if (getFullscreenEl()) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+          } else {
+            const req =
+              document.documentElement.requestFullscreen ||
+              document.documentElement.webkitRequestFullscreen;
+            if (req) Promise.resolve(req.call(document.documentElement)).catch(() => {});
+          }
+        } catch (_) {}
+        fullscreenBtn.blur();
+      });
+      document.addEventListener("fullscreenchange", () => {
+        syncFullscreenBtn();
+        resizeCanvas();
+      });
+      document.addEventListener("webkitfullscreenchange", () => {
+        syncFullscreenBtn();
+        resizeCanvas();
+      });
+      syncFullscreenBtn();
+    }
+  }
+
   document.getElementById("mute-btn").addEventListener("click", (e) => {
     const muted = SFX.toggleMute();
     e.currentTarget.textContent = muted ? "SFX: OFF" : "SFX: ON";
@@ -1387,12 +1503,16 @@
     e.currentTarget.blur();
   });
 
-  // Touch buttons
+  // Touch buttons (pointer-captured for reliable holds)
   document.querySelectorAll(".touch-btn").forEach((btn) => {
     const keyName = btn.dataset.key;
+    let btnPointerId = null;
     const press = (ev) => {
       ev.preventDefault();
+      ev.stopPropagation();
       SFX.init();
+      btnPointerId = ev.pointerId;
+      try { btn.setPointerCapture(ev.pointerId); } catch (_) {}
       btn.classList.add("pressed");
       if (mode !== "playing") {
         handleConfirm();
@@ -1403,15 +1523,25 @@
       keys[keyName] = true;
     };
     const release = (ev) => {
+      if (btnPointerId !== null && ev.pointerId !== btnPointerId) return;
       ev.preventDefault();
+      btnPointerId = null;
       btn.classList.remove("pressed");
       keys[keyName] = false;
     };
     btn.addEventListener("pointerdown", press);
     btn.addEventListener("pointerup", release);
     btn.addEventListener("pointercancel", release);
-    btn.addEventListener("pointerleave", release);
+    btn.addEventListener("lostpointercapture", release);
   });
+
+  // Responsive full-screen viewport listeners
+  window.addEventListener("resize", resizeCanvas);
+  window.addEventListener("orientationchange", resizeCanvas);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resizeCanvas);
+  }
+  resizeCanvas();
 
   // Fixed-timestep loop
   let last = performance.now();
